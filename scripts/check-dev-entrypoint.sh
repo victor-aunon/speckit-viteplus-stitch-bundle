@@ -28,7 +28,11 @@
 #   - A port already answering before the gate starts is an error, not a pass:
 #     grading someone else's process proves nothing about the declared command.
 #   - `kind: none` is allowed but recorded as `skipped` with its reason, so the
-#     independent auditor can check the declaration against the spec.
+#     independent auditor can check the declaration against the spec. A headless
+#     feature also has to leave package.json honest: no `dev:api`/`start:api`
+#     pointing at a missing entry file, and no `dev: "vp dev"` in a project with
+#     no Vite UI (that built-in answers 404 on `/` there, so the script is dead
+#     weight nothing else catches).
 # ==============================================================================
 
 set -eo pipefail
@@ -289,12 +293,89 @@ fi
 
 echo "✓ Declared kind: $KIND"
 
+# A headless feature must not leave package.json advertising a process that does
+# not exist. Both shapes below shipped in real runs and no gate caught either:
+#   - `dev:api: "tsx watch src/main.ts"` with no src/main.ts (a repair finding);
+#   - `dev: "vp dev"` in a project with no Vite app. `vp dev` is a built-in that
+#     always boots the Vite dev server, which for a headless project answers 404
+#     on `/` and `/index.html` — measured, not assumed — so nothing ever fails.
+# It stays silent for a project that DOES have a UI (`index.html`, `src/components`
+# or React): there `dev: vp dev` is correct and must not be touched.
+manifest_problems() {
+  node -e '
+    const fs = require("fs");
+    let pkg = {};
+    try {
+      pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+    } catch {
+      process.exit(0);
+    }
+    const scripts = pkg.scripts || {};
+    const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
+    const problems = [];
+
+    const entryFiles = (command) =>
+      String(command)
+        .split(/\s+/)
+        .filter((token) => !token.startsWith("-") && /\.(c|m)?[jt]sx?$/.test(token));
+
+    for (const name of ["dev:api", "start:api"]) {
+      const command = scripts[name];
+      if (!command) continue;
+      for (const file of entryFiles(command)) {
+        if (fs.existsSync(file)) continue;
+        problems.push(
+          "package.json declares \"" + name + "\": \"" + command + "\" but " + file + " does not exist."
+        );
+        problems.push(
+          "A kind:none feature starts no process: delete the script, or declare the runtime with kind:http if it really serves HTTP."
+        );
+      }
+    }
+
+    const viteBuiltin = /(^|\s)(vp|vite|vite-plus)\s+(dev|serve|preview)(\s|$)/;
+    const hasUi =
+      fs.existsSync("index.html") ||
+      fs.existsSync("src/components") ||
+      Boolean(deps.react) ||
+      Boolean(deps["@vitejs/plugin-react"]);
+
+    if (viteBuiltin.test(String(scripts.dev || "")) && !hasUi) {
+      problems.push(
+        "package.json declares \"dev\": \"" + scripts.dev + "\" but this project has no Vite UI (no index.html, no src/components, no React)."
+      );
+      problems.push(
+        "That command only boots the Vite dev server, which answers 404 on / for a headless project: remove it."
+      );
+      problems.push(
+        "An API entrypoint belongs in its own script (dev:api) plus runtime.json with kind:http."
+      );
+    }
+
+    process.stdout.write(problems.join("\n"));
+  ' 2>/dev/null || true
+}
+
 if [ "$KIND" = "none" ]; then
   REASON="$(read_contract reason)"
   if [ -z "$REASON" ]; then
     fail "\"kind\": \"none\" requires a \"reason\" ($RUNTIME_FILE)." \
       "State why the feature has no runtime entrypoint so the auditor can check it."
   fi
+
+  MANIFEST_PROBLEMS="$(manifest_problems)"
+  if [ -n "$MANIFEST_PROBLEMS" ]; then
+    FIRST_PROBLEM="$(printf '%s\n' "$MANIFEST_PROBLEMS" | head -n 1)"
+    echo ""
+    echo "❌ [RUNTIME ENTRYPOINT GATE FAILED]: $FIRST_PROBLEM"
+    printf '%s\n' "$MANIFEST_PROBLEMS" | tail -n +2 | while IFS= read -r line; do
+      if [ -n "$line" ]; then echo "   $line"; fi
+    done
+    write_evidence "failed" "$FIRST_PROBLEM" "" "$KIND"
+    emit_gate_telemetry "failed" 1
+    exit 1
+  fi
+
   echo "✓ No runtime entrypoint declared: $REASON"
   write_evidence "skipped" "kind_none: $REASON" "" "$KIND"
   emit_gate_telemetry "skipped" 0

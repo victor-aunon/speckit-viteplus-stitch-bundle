@@ -166,6 +166,97 @@ describe('Runtime entrypoint contract gate', () => {
     }
   });
 
+  it('fails when a headless feature leaves a dev:api pointing at a missing file', () => {
+    // Real finding from a run: the api seed wrote `dev:api: tsx watch src/main.ts`
+    // for a feature whose runtime.json is kind:none and nobody ever creates that
+    // file. No gate caught it; a human auditor did.
+    const dir = makeProject({
+      'package.json': JSON.stringify({
+        name: 'headless-api',
+        scripts: { 'dev:api': 'tsx watch src/main.ts' },
+      }),
+      'specs/001-shortener/runtime.json': JSON.stringify({
+        kind: 'none',
+        reason: 'domain library, consumed in-process',
+      }),
+    });
+    try {
+      const result = runGate(dir, ['--require-contract']);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('src/main.ts');
+      expect(result.output).toContain('does not exist');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('fails when a headless project keeps a Vite dev server it has no app for', () => {
+    // `vp dev` is a built-in that always boots the Vite dev server. In a project
+    // with no Vite app it answers 404 on `/` and `/index.html` (measured), so the
+    // script is a lie that never fails on its own.
+    const dir = makeProject({
+      'package.json': JSON.stringify({ name: 'headless-api', scripts: { dev: 'vp dev' } }),
+      'specs/001-shortener/runtime.json': JSON.stringify({
+        kind: 'none',
+        reason: 'domain library, consumed in-process',
+      }),
+    });
+    try {
+      const result = runGate(dir, ['--require-contract']);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('no Vite UI');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('leaves the dev script of a project that really has a UI alone', () => {
+    // The model this gate exists for: `has_ui` (and the runtime kind) describe the
+    // FEATURE. A headless feature inside a React/Vite app must not lose the app's
+    // own dev server.
+    const dir = makeProject({
+      'index.html': '<!doctype html><div id="root"></div>',
+      'package.json': JSON.stringify({
+        name: 'react-app-with-domain-feature',
+        scripts: { dev: 'vp dev' },
+        dependencies: { react: '^19.3.1' },
+      }),
+      'specs/001-shortener/runtime.json': JSON.stringify({
+        kind: 'none',
+        reason: 'domain library, consumed in-process',
+      }),
+    });
+    try {
+      const result = runGate(dir, ['--require-contract']);
+      expect(result.status).toBe(0);
+      expect(result.output).toContain('domain library');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('accepts a dev:api whose entry file exists, even on a headless feature', () => {
+    // Another slice of the same project may legitimately serve HTTP: the rule is
+    // "no broken script", not "no script".
+    const dir = makeProject({
+      'package.json': JSON.stringify({
+        name: 'multi-feature',
+        scripts: { 'dev:api': 'node server.js' },
+      }),
+      'server.js': SERVER_SCRIPT,
+      'specs/001-shortener/runtime.json': JSON.stringify({
+        kind: 'none',
+        reason: 'domain library, consumed in-process',
+      }),
+    });
+    try {
+      const result = runGate(dir, ['--require-contract']);
+      expect(result.status).toBe(0);
+    } finally {
+      removeDir(dir);
+    }
+  });
+
   it('fails on an unsupported runtime kind', () => {
     const dir = makeProject({
       'specs/001-shortener/runtime.json': JSON.stringify({ kind: 'grpc' }),
