@@ -54,8 +54,12 @@ describe('reconcile-package-manifest (pure)', () => {
     expect(manifest.devDependencies['@types/node']).toBe(template.devDependencies['@types/node']);
   });
 
-  it('gives an API profile a Node runtime and vp pack, never the Vite app build', () => {
-    const { manifest } = reconcileWith(emptyManifest(), { profile: 'api', framework: 'vite' });
+  it('gives an API profile a Node runtime only when the feature serves HTTP', () => {
+    const { manifest } = reconcileWith(emptyManifest(), {
+      profile: 'api',
+      framework: 'vite',
+      runtimeKind: 'http',
+    });
 
     expect(manifest.scripts['dev:api']).toBe('tsx watch src/main.ts');
     expect(manifest.scripts.dev).toBe('npm run dev:api');
@@ -64,6 +68,65 @@ describe('reconcile-package-manifest (pure)', () => {
     // The agnostic config imports neither plugin.
     expect(manifest.devDependencies['@vitejs/plugin-react']).toBeUndefined();
     expect(manifest.scripts['verify-design']).toBeUndefined();
+  });
+
+  it('gives a headless API feature no dev script and no runtime dependency', () => {
+    // `--profile=api` says the PROJECT has no UI. It does not say the feature
+    // serves HTTP: a domain library declares {"kind":"none"} and has no process
+    // to start. `dev: vp dev` here boots the Vite dev server inside a project with
+    // no Vite app and answers 404 on `/`, which is the trap this pins down.
+    const { manifest, notes } = reconcileWith(
+      { name: 'fixture', scripts: { dev: 'vp dev', 'dev:api': 'tsx watch src/main.ts' }, devDependencies: { tsx: '^4.23.15' } },
+      { profile: 'api', framework: 'vite', runtimeKind: 'none' }
+    );
+
+    expect(manifest.scripts.dev).toBeUndefined();
+    expect(manifest.scripts['dev:api']).toBeUndefined();
+    expect(manifest.devDependencies.tsx).toBeUndefined();
+    // `build` is still written: a gate executes it, so a wrong value fails loudly.
+    expect(manifest.scripts.build).toBe('vp pack src/main.ts');
+    expect(notes.join('\n')).toContain('kind=none');
+  });
+
+  it('writes no dev script before runtime.json exists, because nothing declares a runtime', () => {
+    const { manifest } = reconcileWith(emptyManifest(), { profile: 'api', framework: 'vite' });
+
+    expect(manifest.scripts.dev).toBeUndefined();
+    expect(manifest.scripts['dev:api']).toBeUndefined();
+    expect(manifest.devDependencies.tsx).toBeUndefined();
+  });
+
+  it('removes the template dev script of a seed that declares no runtime', () => {
+    const { manifest, notes } = reconcileWith(template as unknown as Record<string, unknown>, {
+      profile: 'api',
+      framework: 'vite',
+      designScript: false,
+      seed: true,
+    });
+
+    expect(manifest.scripts.dev).toBeUndefined();
+    expect(notes.join('\n')).toContain('no runtime.json yet');
+  });
+
+  it('keeps an HTTP runtime when another feature is headless', () => {
+    // `http` wins over `none`: removing a script a sibling slice needs is worse
+    // than keeping one that is momentarily unused.
+    const { manifest } = reconcileWith(
+      { name: 'fixture', scripts: {} },
+      { profile: 'api', framework: 'vite', runtimeKind: 'http' }
+    );
+
+    expect(manifest.scripts['dev:api']).toBe('tsx watch src/main.ts');
+    expect(manifest.scripts.dev).toBe('npm run dev:api');
+  });
+
+  it('never deletes a dev script a human wrote, even on a headless feature', () => {
+    const { manifest } = reconcileWith(
+      { name: 'fixture', scripts: { dev: 'nodemon ./tools/server.ts' } },
+      { profile: 'api', framework: 'vite', runtimeKind: 'none' }
+    );
+
+    expect(manifest.scripts.dev).toBe('nodemon ./tools/server.ts');
   });
 
   it('gives every supported framework its own dev and build command', () => {
@@ -199,9 +262,11 @@ describe('reconcile-package-manifest (pure)', () => {
       seed: true,
     });
 
-    // Scripts are retargeted: vp built-ins cannot serve a Node service.
-    expect(manifest.scripts['dev:api']).toBe('tsx watch src/main.ts');
-    expect(manifest.scripts.dev).toBe('npm run dev:api');
+    // No runtime declared yet: the seed must not invent a server, and it must not
+    // keep the template's `dev: vp dev`, which boots a Vite dev server that has
+    // nothing to serve in a headless project.
+    expect(manifest.scripts['dev:api']).toBeUndefined();
+    expect(manifest.scripts.dev).toBeUndefined();
     expect(manifest.scripts.build).toBe('vp pack src/main.ts');
     // No visual gate on this profile, so neither the script nor its dependencies.
     expect(manifest.scripts['verify-design']).toBeUndefined();
@@ -212,7 +277,48 @@ describe('reconcile-package-manifest (pure)', () => {
     expect(manifest.devDependencies['@vitejs/plugin-react']).toBeUndefined();
     expect(manifest.devDependencies['@shadcn/lint']).toBeUndefined();
     expect(manifest.overrides['@vitejs/plugin-react']).toBeUndefined();
+    expect(manifest.devDependencies.tsx).toBeUndefined();
+  });
+
+  it('seeds an API project whose feature serves HTTP with the Node runtime', () => {
+    const { manifest } = reconcileWith(template as unknown as Record<string, unknown>, {
+      profile: 'api',
+      framework: 'vite',
+      designScript: false,
+      seed: true,
+      runtimeKind: 'http',
+    });
+
+    expect(manifest.scripts['dev:api']).toBe('tsx watch src/main.ts');
+    expect(manifest.scripts.dev).toBe('npm run dev:api');
     expect(manifest.devDependencies.tsx).toBeDefined();
+  });
+
+  it('detects the runtime kind from specs/<feature>/runtime.json', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reconcile-runtime-'));
+    const manifestPath = path.join(tempDir, 'package.json');
+    const featureDir = path.join(tempDir, 'specs/002-headless');
+    fs.mkdirSync(featureDir, { recursive: true });
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({ name: 'fixture', scripts: { dev: 'vp dev' } }),
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(featureDir, 'runtime.json'),
+      JSON.stringify({ kind: 'none', reason: 'domain library' }),
+      'utf8'
+    );
+
+    execFileSync(
+      process.execPath,
+      [reconciler, `--manifest=${manifestPath}`, '--profile=api', '--framework=vite'],
+      { encoding: 'utf8' }
+    );
+
+    const written = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    expect(written.scripts.dev).toBeUndefined();
+    expect(written.scripts['dev:api']).toBeUndefined();
   });
 
   it('seeds a vanilla profile without React but keeps the visual gate', () => {

@@ -167,7 +167,7 @@ describe('Bundle Installer Script E2E', () => {
     removeDir(tempDir);
   });
 
-  it('gives an API project a Node runtime and vp pack, never the Vite app build', () => {
+  it('gives an API project vp pack but no invented dev runtime', () => {
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'speckit-api-profile-test-'));
     fs.writeFileSync(
       path.join(tempDir, 'package.json'),
@@ -181,15 +181,48 @@ describe('Bundle Installer Script E2E', () => {
 
     // `vp dev`/`vp build` are built-ins: they start the Vite dev server / run the
     // Vite production build and ignore scripts, so neither can serve a Node API.
-    expect(pkg.scripts.dev).toBe('npm run dev:api');
-    expect(pkg.scripts['dev:api']).toBe('tsx watch src/main.ts');
+    // ...but an install has no runtime.json yet, so it must not invent one either:
+    // a `dev:api` pointing at a `src/main.ts` nobody creates is a broken script,
+    // and `dev: vp dev` boots a dev server with nothing to serve.
+    expect(pkg.scripts.dev).toBeUndefined();
+    expect(pkg.scripts['dev:api']).toBeUndefined();
+    expect(pkg.devDependencies.tsx).toBeUndefined();
     expect(pkg.scripts.build).toBe('vp pack src/main.ts');
-    expect(pkg.devDependencies.tsx).toBeDefined();
 
     // The API profile gets the bundler-agnostic config (no React plugin rules).
     const viteConfig = fs.readFileSync(path.join(tempDir, 'vite.config.ts'), 'utf8');
     expect(viteConfig).not.toContain("from 'vite-plus'");
     expect(viteConfig).not.toContain('@vitejs/plugin-react');
+
+    removeDir(tempDir);
+  });
+
+  it('adds the Node dev runtime only once a feature declares kind=http', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'speckit-api-runtime-test-'));
+    fs.writeFileSync(
+      path.join(tempDir, 'package.json'),
+      JSON.stringify({ name: 'billing-api', scripts: {} }, null, 2),
+      'utf8'
+    );
+
+    runBash(installScript, [`--target-dir=${tempDir}`, '--profile=api']);
+    let pkg = JSON.parse(fs.readFileSync(path.join(tempDir, 'package.json'), 'utf8'));
+    expect(pkg.scripts.dev).toBeUndefined();
+
+    // The plan writes the contract; the next reconcile must follow it.
+    const featureDir = path.join(tempDir, 'specs/001-billing');
+    fs.mkdirSync(featureDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(featureDir, 'runtime.json'),
+      JSON.stringify({ kind: 'http', command: 'npm run dev:api', port: 3000, readiness: '/health' }),
+      'utf8'
+    );
+
+    runBash(installScript, [`--target-dir=${tempDir}`, '--profile=api']);
+    pkg = JSON.parse(fs.readFileSync(path.join(tempDir, 'package.json'), 'utf8'));
+    expect(pkg.scripts['dev:api']).toBe('tsx watch src/main.ts');
+    expect(pkg.scripts.dev).toBe('npm run dev:api');
+    expect(pkg.devDependencies.tsx).toBeDefined();
 
     removeDir(tempDir);
   });
@@ -202,15 +235,17 @@ describe('Bundle Installer Script E2E', () => {
 
     const pkg = JSON.parse(fs.readFileSync(path.join(tempDir, 'package.json'), 'utf8'));
 
-    expect(pkg.scripts['dev:api']).toBe('tsx watch src/main.ts');
-    expect(pkg.scripts.dev).toBe('npm run dev:api');
+    // The React seed's `dev: vp dev` is pruned, not retargeted: there is no
+    // runtime.json yet, so nothing declares an entrypoint to run.
+    expect(pkg.scripts.dev).toBeUndefined();
+    expect(pkg.scripts['dev:api']).toBeUndefined();
     expect(pkg.scripts.build).toBe('vp pack src/main.ts');
     expect(pkg.scripts['verify-design']).toBeUndefined();
     expect(pkg.dependencies).toBeUndefined();
     expect(pkg.devDependencies['@vitejs/plugin-react']).toBeUndefined();
     expect(pkg.devDependencies['@shadcn/lint']).toBeUndefined();
     expect(pkg.devDependencies['@playwright/test']).toBeUndefined();
-    expect(pkg.devDependencies.tsx).toBeDefined();
+    expect(pkg.devDependencies.tsx).toBeUndefined();
     expect(pkg.devDependencies['vite-plus']).toBeDefined();
 
     // The config must match the seed: agnostic, no React plugin.

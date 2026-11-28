@@ -20,6 +20,11 @@
  *     or npm aborts with EOVERRIDE; a plain `vite` range installs a SECOND Vite.
  *   - `overrides.vitest` must be an exact pin, or a dependency pulls a different
  *     Vitest than the bundled runner and the internals split.
+ *   - `dev`/`dev:api` are written only when `specs/<feature>/runtime.json`
+ *     declares `kind:"http"`. `--profile=api` says the project has no UI, not that
+ *     it serves HTTP: a domain library declares `kind:"none"` and gets neither
+ *     script, because a `dev` that boots a server nobody can reach is worse than
+ *     no `dev` at all.
  *
  * Every version comes from `templates/package.json.tmpl`, which stays the single
  * source of truth. Nothing here hardcodes a toolchain version.
@@ -29,7 +34,11 @@
  *     --manifest <path> --template <path> \
  *     --profile <react|vanilla|api|fullstack|""> \
  *     --framework <vite|next|nuxt|astro|remix|sveltekit> \
- *     --design-script <true|false> --playwright-deps <true|false>
+ *     --design-script <true|false> --playwright-deps <true|false> \
+ *     [--runtime <specs/<feature>/runtime.json>]
+ *
+ * `--runtime` is only needed to override discovery: the default reads every
+ * `specs/<feature>/runtime.json` under the manifest's directory.
  *
  * Stdout: `unchanged`, `invalid`, or `updated` followed by one line per change.
  * Exit code is always 0: a malformed manifest must not abort a workflow, it is
@@ -104,6 +113,54 @@ export function readTemplate(templatePath) {
 }
 
 /**
+ * `kind` of a feature's runtime contract, or '' when there is none.
+ * See specs/<feature>/runtime.json ({"kind":"http"|"none"}).
+ */
+export function readRuntimeKind(contractPath) {
+  try {
+    const data = JSON.parse(fs.readFileSync(contractPath, 'utf8'));
+    return typeof data.kind === 'string' ? data.kind : '';
+  } catch {
+    return '';
+  }
+}
+
+/**
+ * Effective runtime kind for a PROJECT, read from `specs/<feature>/runtime.json`.
+ *
+ * `http` wins over `none`: a project with two features, one serving HTTP and one
+ * headless, must keep its dev script. Removing something another slice needs is
+ * worse than keeping something unused.
+ *
+ * Returns '' when no contract exists yet (a fresh seed, before the plan writes
+ * one). That is deliberately not the same as `none`: "we do not know" and "we
+ * know there is no process" lead to the same decision here, but only the second
+ * one is a fact worth recording.
+ */
+export function detectRuntimeKind(projectRoot, explicitContract) {
+  if (explicitContract) return readRuntimeKind(explicitContract);
+
+  const specsDir = path.join(projectRoot, 'specs');
+  let entries;
+  try {
+    entries = fs.readdirSync(specsDir, { withFileTypes: true });
+  } catch {
+    return '';
+  }
+
+  let sawNone = false;
+  for (const entry of entries) {
+    if (!entry.isDirectory()) continue;
+    const contract = path.join(specsDir, entry.name, 'runtime.json');
+    if (!fs.existsSync(contract)) continue;
+    const kind = readRuntimeKind(contract);
+    if (kind === 'http') return 'http';
+    if (kind === 'none') sawNone = true;
+  }
+  return sawNone ? 'none' : '';
+}
+
+/**
  * Pure reconciler. Mutates and returns a deep-ish copy of `pkg`.
  * @returns {{ changed: boolean, manifest: object, notes: string[] }}
  */
@@ -144,6 +201,9 @@ export function reconcile(pkg, options = {}) {
     seed = false,
     // A newer core is not an error to correct. See the aliasing block below.
     allowToolchainDowngrade = false,
+    // How the FEATURE runs, from specs/<feature>/runtime.json: 'http' | 'none' | ''
+    // ('' = no contract yet). Distinct from `profile`, which describes the project.
+    runtimeKind = '',
   } = options;
 
   const tplDev = template.devDependencies || {};
@@ -201,11 +261,50 @@ export function reconcile(pkg, options = {}) {
     changed = true;
   };
 
-  if (profile === 'api') {
-    setScript('dev:api', API_DEV_ENTRY);
+  /**
+   * Deletes a script only when the bundle wrote its current value. A value a
+   * human typed is their decision, even when it is wrong.
+   */
+  const removeScript = (name, reason) => {
+    const current = next.scripts[name];
+    if (current === undefined) return;
+    if (!seed && !(BUNDLE_DEFAULT_SCRIPTS[name] || []).includes(current)) return;
+    delete next.scripts[name];
+    notes.push(`- script ${name} "${current}" (${reason})`);
+    changed = true;
+  };
+
+  // `--profile=api` is a statement about the PROJECT (it has no UI), NOT about the
+  // FEATURE. A headless api project that ships a domain library declares
+  // {"kind":"none"} and has no process to start. Writing `dev: "npm run dev:api"`
+  // + `dev:api: "tsx watch src/main.ts"` for it produced a script pointing at a
+  // file nobody creates (audited defect, and re-running this reconciler kept
+  // recreating it), and the "fix" left `dev: "vp dev"` behind: that boots the
+  // Vite dev server inside a project with no Vite app, so it answers 404 on `/`
+  // and `/index.html` and nothing ever fails.
+  //
+  // Rule: only a DECLARED HTTP runtime earns a dev script. `unknown` (no contract
+  // yet) gets none either: a fresh seed has no evidence of an entrypoint and must
+  // not invent one. The bootstrap that runs after the plan wrote runtime.json adds
+  // it back when the feature really serves HTTP.
+  const apiRuntime = profile === 'api' ? runtimeKind || 'unknown' : 'http';
+
+  if (apiRuntime === 'http') {
+    if (profile === 'api') setScript('dev:api', API_DEV_ENTRY);
+    setScript('dev', profile === 'api' ? 'npm run dev:api' : DEV_BY_FRAMEWORK[framework] || 'vp dev');
+  } else {
+    const why =
+      apiRuntime === 'none'
+        ? 'runtime.json kind=none: the feature starts no process'
+        : 'no runtime.json yet: no declared entrypoint';
+    removeScript('dev:api', why);
+    removeScript('dev', why);
   }
 
-  setScript('dev', profile === 'api' ? 'npm run dev:api' : DEV_BY_FRAMEWORK[framework] || 'vp dev');
+  // `build` is NOT held to the runtime kind on purpose, and the asymmetry is the
+  // lesson: the quality and bundle gates execute `build`, so an entrypoint that
+  // does not exist fails loudly and the agent fixes it. Nothing executes `dev`, so
+  // a wrong `dev` is invisible — hence the gate in check-dev-entrypoint.sh.
   setScript(
     'build',
     profile === 'api' ? API_BUILD : BUILD_BY_FRAMEWORK[framework] || 'vp build'
@@ -253,8 +352,13 @@ export function reconcile(pkg, options = {}) {
   ensureDev('vite-plus', vitePlusVersion, 'vp CLI is the quality engine');
   ensureDev('typescript', typescriptVersion, 'vp check type-checks');
 
-  if (profile === 'api') {
+  if (profile === 'api' && apiRuntime === 'http') {
     ensureDev('tsx', tsxVersion, 'dev:api runtime');
+  } else if (profile === 'api' && apiRuntime === 'none') {
+    // A declared headless feature has no runner. Drop tsx unless a script this
+    // project owns actually invokes it (a human may use it for their own tooling).
+    const tsxInUse = Object.values(next.scripts).some((value) => /(^|\s)tsx(\s|$)/.test(String(value)));
+    if (!tsxInUse) removeDep('devDependencies', 'tsx', 'no script invokes it (headless feature)');
   } else if (framework === 'vite' && (profile === 'react' || profile === '')) {
     // Only the React config imports these; the vanilla and agnostic ones do not.
     ensureDev('@vitejs/plugin-react', pluginReactVersion, 'vite.config.ts imports it');
@@ -369,6 +473,7 @@ function parseArgs(argv) {
     '--framework',
     '--design-script',
     '--playwright-deps',
+    '--runtime',
   ]);
 
   for (let i = 0; i < argv.length; i += 1) {
@@ -411,6 +516,10 @@ function parseArgs(argv) {
       case '--playwright-deps':
         args.playwrightDeps = value === 'true';
         break;
+      case '--runtime':
+        // Explicit contract. The default is discovery under <manifest dir>/specs.
+        args.runtime = value;
+        break;
       default:
         break;
     }
@@ -443,6 +552,10 @@ function main(argv) {
     playwrightDeps: args.playwrightDeps,
     seed: args.seed,
     allowToolchainDowngrade: args.allowToolchainDowngrade,
+    // Discovery, not plumbing: every caller (install.sh, bootstrap-project-env.sh)
+    // benefits without passing a flag, and the manifest's own directory is the
+    // only place specs/ can live.
+    runtimeKind: detectRuntimeKind(path.dirname(path.resolve(args.manifest)), args.runtime),
   });
 
   if (!result.changed) {
