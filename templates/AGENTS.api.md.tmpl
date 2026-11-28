@@ -70,6 +70,10 @@ Every backend feature must declare and expose its runtime entrypoint:
   ```
 - Expose the API through a dedicated script (`dev:api`, `start:api`) in `package.json`. Configure it via terminal:
   `npm pkg set scripts.dev:api="tsx watch src/main.ts"`
+  That script is only honest when `src/main.ts` exists. If the feature declares `kind:"none"`, do NOT add
+  `dev:api`, and do not leave a `dev` that boots the Vite dev server in a project with no Vite UI (no
+  `index.html`, no `src/components`, no React): `vp dev` answers 404 on `/` there. No `dev` script at all is
+  the correct state for a headless feature; `check-dev-entrypoint.sh` fails on both dead shapes.
 - The port declared in `runtime.json` MUST come from `src/config/env.ts`. `spec.md`, `quickstart.md`, and the contract must agree.
 - `check-dev-entrypoint.sh --require-contract` starts the declared command itself, probes the declared port and readiness path, and fails unless it receives an HTTP 2xx response. Certifying a server started by hand is not evidence.
 

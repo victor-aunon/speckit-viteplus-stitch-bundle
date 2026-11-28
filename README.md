@@ -494,9 +494,10 @@ A fundamental architectural principle of this bundle is the strict separation be
 | **Repository Profile** | Delivery platform, framework, and application-wide lifecycle (`react`, `fullstack`, `api`, `vanilla`). | `install.sh` & `bootstrap-project-env.sh` | Main `dev` script (`next dev`, `vp dev`, `npm run dev:api`), production build (`vp build`, `next build`, `vp pack`), test runner. |
 | **Feature Scope** | Target business functionality and requirements of the active specification (`has_ui=true` or `has_ui=false`). | Agent Implementer (`speckit.implement`) | Vertical slice code under `src/features/<slice>`, domain models, API routes, or UI components. |
 | **Feature Runtime Bridge** | When a non-UI feature introduces an HTTP entrypoint inside a UI repository. | `runtime.json` & dedicated scripts | Exposing `"dev:api": "tsx watch src/main.ts"` without mutating the app's primary `"dev": "vp dev"`. |
+| **Feature Runtime Kind** | Whether the feature starts a process at all (`http` / `none`). | `runtime.json` + the reconciler | A domain library gets no `dev`/`dev:api` (and no `tsx`); `install.sh` and `bootstrap-project-env.sh` read `runtime.json` before writing either. |
 
 - **Autonomous Dependency Installation (`bootstrap_deps`)**: You never need to manually install tooling before running the workflow. If `package.json` lacks installed packages, or if a UI feature requires `@playwright/test` in `node_modules/`, `bootstrap_deps` automatically invokes `npm install` (or `vp install`) before gates run.
-- **Mandatory Toolchain Dependencies**: `install.sh` and `bootstrap-project-env.sh` do not only add scripts, they add the packages those scripts execute. A project missing `vite-plus` gets it (plus `typescript`, and `tsx` on the `api` profile); the `@shadcn/lint` and `@vitejs/plugin-react` packages are added wherever the provisioned `vite.config.ts` imports them; a declared `vitest` test script gets `vitest` pinned to the version `vp` bundles. Without this the quality gate aborts with `Neither Vite+ 'vp' command nor 'npx' was found`.
+- **Mandatory Toolchain Dependencies**: `install.sh` and `bootstrap-project-env.sh` do not only add scripts, they add the packages those scripts execute. A project missing `vite-plus` gets it (plus `typescript`, and `tsx` only when a feature declares an HTTP runtime); the `@shadcn/lint` and `@vitejs/plugin-react` packages are added wherever the provisioned `vite.config.ts` imports them; a declared `vitest` test script gets `vitest` pinned to the version `vp` bundles. Without this the quality gate aborts with `Neither Vite+ 'vp' command nor 'npx' was found`.
 - **Non-Destructive Script Provisioning**: The workflow and bootstrap scripts never overwrite your custom build or dev commands; they only supply defaults for missing baseline commands (`dev`, `build`, `test`, `check-quality`) required by the quality gates.
 
 `has_ui` describes the **feature**, not the **project**. The common case is a backend,
@@ -522,6 +523,23 @@ The API entrypoint is a **new** package.json script, never a rewrite of `dev`:
   }
 }
 ```
+
+**`kind: "none"` means neither script exists.** A domain library starts no process,
+so `install.sh` and `bootstrap-project-env.sh` read `runtime.json` and write
+`dev`/`dev:api` (and `tsx`) **only** when some feature declares `kind: "http"`. Two
+shapes used to survive every gate and neither was acceptable:
+
+- `"dev:api": "tsx watch src/main.ts"` in a project where nobody creates
+  `src/main.ts` — a broken script no gate executed;
+- `"dev": "vp dev"` left behind after the repair — that built-in always boots the
+  Vite dev server, which in a project with no Vite app answers **404** on `/` and
+  `/index.html` (measured). Silent, and therefore worse.
+
+`check-dev-entrypoint.sh` now fails on both in the `kind:none` branch. The seed no
+longer invents a runtime before the plan wrote a contract, and a script a human
+typed is never deleted. The asymmetry is deliberate: `build` *is* held to the old
+assumption because the quality and bundle gates execute it, so a wrong value fails
+loudly. Nothing executes `dev`, which is exactly why it needs a gate.
 
 **The exception is a full-stack framework**, which already serves its own endpoints
 from its dev server (`app/api/<route>/route.ts` in Next, `server/api/**` in Nuxt).

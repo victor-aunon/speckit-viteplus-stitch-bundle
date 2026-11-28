@@ -10,7 +10,32 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
-_Nothing yet._
+### Fixed
+
+- **A headless API project shipped a `dev` script that served nothing.**
+  `--profile=api` says the *project* has no UI; it does not say the *feature*
+  starts a process. A domain library declares `{"kind":"none"}` and has no
+  entrypoint, yet the seed wrote `dev: "npm run dev:api"` +
+  `dev:api: "tsx watch src/main.ts"` for it. The audit rejected that (a script
+  pointing at a `src/main.ts` nobody creates) and the repair left
+  `dev: "vp dev"` behind — a built-in that always boots the Vite dev server,
+  which in a project with no Vite app answers **404** on `/` and `/index.html`.
+  Nothing failed, so the dead script shipped.
+
+  `reconcile-package-manifest.mjs` now reads `specs/<feature>/runtime.json`
+  (`http` wins over `none`, `''` when no contract exists yet) and writes
+  `dev`/`dev:api` — and adds `tsx` — only for a declared HTTP runtime. It also
+  *removes* the bundle-owned pair from a seed or a headless feature, which makes
+  a re-run of `install.sh` / `bootstrap-project-env.sh` stop reopening the
+  audited defect. A script a human typed is still never deleted, and `build`
+  keeps its old assumption on purpose: the quality and bundle gates execute it,
+  so a wrong value fails loudly. Nothing executes `dev`, which is why it needed
+  a gate of its own.
+
+  `check-dev-entrypoint.sh` closes that gap in the `kind:"none"` branch: it
+  fails on a `dev:api`/`start:api` whose entry file does not exist, and on a
+  `dev: vp dev` inside a project with no UI surface (`index.html`,
+  `src/components`, React). A project that really has a UI is untouched.
 
 ## [2.2.1] - 2026-11-28
 

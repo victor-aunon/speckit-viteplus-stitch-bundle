@@ -86,6 +86,13 @@ steps:
           {"kind":"http","command":"npm run dev:api","port":3000,"readiness":"/health"}
           {"kind":"http","command":"npm run dev","port":3000,"readiness":"/api/health"}
           {"kind":"none","reason":"<why this feature has no runtime entrypoint>"}
+      - `kind:"none"` means the feature starts NO process. Then package.json must
+        not advertise one: no `dev:api`/`start:api` whose entry file you never
+        create, and no `dev: "vp dev"` left over in a project with no Vite UI. That
+        built-in always boots the Vite dev server, which for a headless project
+        answers 404 on `/` and `/index.html`, so nothing fails and the dead script
+        ships. `check-dev-entrypoint.sh` fails on both shapes; a project's own
+        React/Vite `dev` is never touched.
       - How to expose HTTP depends on the framework:
         * Bundler is Vite (this repository): add a NEW script (`"dev:api": "tsx watch
           src/main.ts"`) and never touch `dev`. `"command": "npm run dev:api"`.
@@ -105,6 +112,11 @@ steps:
         declared in `runtime.json` with the same value; the gate probes exactly that
         port, so drift between the two is a red gate. The spec, `quickstart.md`,
         the contract and the script must all agree on it.
+      - `install.sh` and `bootstrap-project-env.sh` reconcile package.json against
+        runtime.json: the `dev`/`dev:api` pair (and `tsx`) is written only when some
+        feature declares `kind:"http"`. Before any contract exists they write
+        neither, so do not be surprised by a missing `dev` script in a headless
+        project: that is the correct state, not an unfinished install.
       CLAUSE
           ;;
       esac
