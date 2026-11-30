@@ -12,8 +12,9 @@ Minimal reference workspace demonstrating how to run the `viteplus-stitch` workf
 From this directory (`examples/2-react-vite/`):
 
 ```bash
-# 1. Install the workflow bundle from the project root
-bash ../../scripts/install.sh
+# 1. Install the workflow bundle. Pin the archetype explicitly: without
+#    --profile, install.sh guesses it from package.json and the source tree.
+bash ../../scripts/install.sh --profile=react
 
 # 2. Run the workflow with the high-leverage spec
 specify workflow run viteplus-stitch \
@@ -22,3 +23,14 @@ specify workflow run viteplus-stitch \
   -i has_ui=true \
   -i auto_continue=true
 ```
+
+> **Run it from a copy, not in place.** Inside this repository the workflow would
+> `git init` a nested repository under `examples/`, which neither the outer
+> repository nor its gates can see:
+>
+> ```bash
+> cp -R examples/2-react-vite /tmp/2-react-vite && cd /tmp/2-react-vite
+> ```
+
+> `index.html` is the Vite entry and ships as an empty shell: the feature wires
+> its own `src/main.tsx` module into it during implementation.
