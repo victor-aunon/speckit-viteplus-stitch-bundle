@@ -10,7 +10,7 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
-## [2.2.2] - 2026-11-29
+## [2.2.2] - 2026-11-30
 
 ### Fixed
 
