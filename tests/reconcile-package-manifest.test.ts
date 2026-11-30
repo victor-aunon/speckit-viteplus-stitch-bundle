@@ -45,6 +45,47 @@ describe('reconcile-package-manifest (pure)', () => {
     expect(notes.join('\n')).toContain('vite-plus');
   });
 
+  it('never swaps the build toolchain of an existing script', () => {
+    // Regression: a capitalised `--has-ui=False` selected the React branch, which
+    // rewrote a headless `build` to `vp build`. Nothing executes `vp build` in a
+    // project without index.html until a gate does, and then the whole run dies on
+    // `Cannot resolve entry module index.html`. Ownership alone is not proof: both
+    // families are listed in BUNDLE_DEFAULT_SCRIPTS.build.
+    const { manifest, notes } = reconcileWith(
+      {
+        name: 'headless-api',
+        scripts: { build: 'vp pack src/main.ts', dev: 'vp dev' },
+        devDependencies: { tsx: '^4.23.15' },
+      },
+      { profile: 'react', framework: 'vite' }
+    );
+
+    expect(manifest.scripts.build).toBe('vp pack src/main.ts');
+    expect(notes.join('\n')).toContain('headless toolchain kept over vite');
+  });
+
+  it('leaves a project-authored build script alone even on a cross-family profile', () => {
+    const { manifest } = reconcileWith(
+      {
+        name: 'headless-api',
+        scripts: { build: 'tsc -p tsconfig.build.json', dev: 'vp dev' },
+        devDependencies: { tsx: '^4.23.15' },
+      },
+      { profile: 'react', framework: 'vite' }
+    );
+
+    expect(manifest.scripts.build).toBe('tsc -p tsconfig.build.json');
+  });
+
+  it('still corrects the build script inside its own toolchain family', () => {
+    const { manifest } = reconcileWith(
+      { name: 'headless-api', scripts: { build: 'vp pack', dev: 'vp dev' } },
+      { profile: 'api', framework: 'vite' }
+    );
+
+    expect(manifest.scripts.build).toBe('vp pack src/main.ts');
+  });
+
   it('declares the Node types the Node-side configs and specs need', () => {
     // `playwright.design.config.ts`, `tests/design/design-audit.spec.ts` and the
     // Vite config itself read process.env. With typeCheck on and no Node types,

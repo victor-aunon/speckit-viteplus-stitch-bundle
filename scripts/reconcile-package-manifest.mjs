@@ -240,6 +240,19 @@ export function reconcile(pkg, options = {}) {
   // ---------------------------------------------------------------------------
   const scriptOrigin = seed ? 'bundle seed' : 'bundle default, technology changed';
 
+  /**
+   * The build toolchain a `build` script belongs to. `vp build` is the Vite
+   * bundler (it needs an `index.html`); `vp pack` and `tsc` are headless
+   * compilers. Two families, one script name, so "is it a bundle default?" is
+   * not enough evidence that this profile may rewrite it.
+   */
+  const buildFamily = (value) => {
+    const script = String(value || '').trim();
+    if (/^vp\s+build\b/.test(script) || /^vite\s+build\b/.test(script)) return 'vite';
+    if (/^vp\s+pack\b/.test(script) || /^tsc\b/.test(script)) return 'headless';
+    return 'other';
+  };
+
   const setScript = (name, target) => {
     const current = next.scripts[name];
 
@@ -255,6 +268,23 @@ export function reconcile(pkg, options = {}) {
     // A value a human typed is their decision, even if we disagree with it.
     const ownedByBundle = (BUNDLE_DEFAULT_SCRIPTS[name] || []).includes(current);
     if (!seed && !ownedByBundle) return;
+
+    // `build` is the script the whole gate chain executes, so swapping its
+    // toolchain is how a project ends up failing on an entrypoint it never had.
+    // `BUNDLE_DEFAULT_SCRIPTS.build` lists both families, so a cross-family
+    // rewrite is indistinguishable from an overwrite of a correct script. Refs:
+    // a headless API whose `build` was moved to `vp build` (the run died on
+    // `Cannot resolve entry module index.html`) and `tsc -p tsconfig.build.json`
+    // replaced by the template's `vp pack src/main.ts`, which points at a file
+    // nobody creates. Same-family corrections still apply.
+    if (!seed) {
+      const currentFamily = buildFamily(current);
+      const targetFamily = buildFamily(target);
+      if (currentFamily !== 'other' && targetFamily !== 'other' && currentFamily !== targetFamily) {
+        notes.push(`! script ${name} kept "${current}" (${currentFamily} toolchain kept over ${targetFamily})`);
+        return;
+      }
+    }
 
     next.scripts[name] = target;
     notes.push(`~ script ${name} "${current}" -> "${target}" (${scriptOrigin})`);
@@ -458,6 +488,22 @@ export function reconcile(pkg, options = {}) {
   return { changed, manifest: next, notes };
 }
 
+/**
+ * Parse a boolean flag value.
+ *
+ * Templates and workflows render booleans by stringifying them, so the same
+ * argument arrives as `false`, `False` or `0` depending on who built the command
+ * line. Two of the four flags below used to fail OPEN (`!== 'false'`), which
+ * meant a capitalised `False` silently enabled seed mode (rewriting every script
+ * and dependency) or the visual design gate.
+ */
+function parseBool(value, fallback = true) {
+  const text = String(value ?? '').trim().toLowerCase();
+  if (['true', '1', 'yes', 'on'].includes(text)) return true;
+  if (['false', '0', 'no', 'off'].includes(text)) return false;
+  return fallback;
+}
+
 function parseArgs(argv) {
   const args = {
     playwrightDeps: false,
@@ -488,9 +534,10 @@ function parseArgs(argv) {
     if (!VALUE_FLAGS.has(flag)) {
       // Boolean flag: never consumes the next argument, so `--seed --profile=api`
       // cannot swallow `--profile`.
-      if (flag === '--seed') args.seed = separator === -1 ? true : raw.slice(separator + 1) !== 'false';
+      if (flag === '--seed')
+        args.seed = separator === -1 ? true : parseBool(raw.slice(separator + 1));
       if (flag === '--allow-toolchain-downgrade')
-        args.allowToolchainDowngrade = separator === -1 ? true : raw.slice(separator + 1) !== 'false';
+        args.allowToolchainDowngrade = separator === -1 ? true : parseBool(raw.slice(separator + 1));
       continue;
     }
 
@@ -511,10 +558,12 @@ function parseArgs(argv) {
         args.framework = value || 'vite';
         break;
       case '--design-script':
-        args.designScript = value !== 'false';
+        args.designScript = parseBool(value);
         break;
       case '--playwright-deps':
-        args.playwrightDeps = value === 'true';
+        // Absent/empty must stay false: the bootstrap passes the flag on every
+        // run, and a missing visual gate is the honest default.
+        args.playwrightDeps = parseBool(value, false);
         break;
       case '--runtime':
         // Explicit contract. The default is discovery under <manifest dir>/specs.
