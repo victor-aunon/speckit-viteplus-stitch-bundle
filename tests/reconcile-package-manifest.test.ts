@@ -467,11 +467,61 @@ describe('reconcile-package-manifest (CLI)', () => {
     const written = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
     expect(written.scripts.dev).toBe('vp dev');
 
-    // Second run is a no-op: nothing to reconcile, nothing written.
-    const again = execFileSync(process.execPath, [reconciler, `--manifest=${manifestPath}`], {
-      encoding: 'utf8',
-    });
+    // Second run of the SAME invocation is a no-op: nothing to reconcile, nothing
+    // written. Dropping `--profile` is a different invocation, not a re-run: with
+    // no declared profile the tree decides, and this fixture has no index.html.
+    const again = execFileSync(
+      process.execPath,
+      [reconciler, `--manifest=${manifestPath}`, '--profile=react', '--framework=vite'],
+      { encoding: 'utf8' }
+    );
     expect(again.trim()).toBe('unchanged');
+
+    removeDir(tempDir);
+  });
+
+  it('does not invent a Vite UI for an undeclared profile in a headless project', () => {
+    // The real shape: `bootstrap-project-env.sh --has-ui=true` passes
+    // `--profile=` (has_ui describes the FEATURE, not the project), and the
+    // reconciler read that as "this project is a Vite app": `dev: "vp dev"` plus
+    // `@vitejs/plugin-react` landed in a headless API, twice, in real runs.
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reconcile-headless-'));
+    const manifestPath = path.join(tempDir, 'package.json');
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({ name: 'headless-api', scripts: { dev: 'vp dev' } }),
+      'utf8'
+    );
+    fs.mkdirSync(path.join(tempDir, 'src/config'), { recursive: true });
+    fs.writeFileSync(path.join(tempDir, 'src/config/env.ts'), 'export const env = {};\n', 'utf8');
+
+    execFileSync(
+      process.execPath,
+      [reconciler, `--manifest=${manifestPath}`, '--profile=', '--framework=vite'],
+      { encoding: 'utf8' }
+    );
+
+    const written = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    expect(written.scripts.dev).toBeUndefined();
+    expect(written.devDependencies['@vitejs/plugin-react']).toBeUndefined();
+
+    removeDir(tempDir);
+  });
+
+  it('keeps the dev script when the tree really has a Vite UI', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'reconcile-ui-'));
+    const manifestPath = path.join(tempDir, 'package.json');
+    fs.writeFileSync(manifestPath, JSON.stringify({ name: 'spa', scripts: {} }), 'utf8');
+    fs.writeFileSync(path.join(tempDir, 'index.html'), '<div id="root"></div>', 'utf8');
+
+    execFileSync(
+      process.execPath,
+      [reconciler, `--manifest=${manifestPath}`, `--profile=`, '--framework=vite'],
+      { encoding: 'utf8' }
+    );
+
+    const written = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    expect(written.scripts.dev).toBe('vp dev');
 
     removeDir(tempDir);
   });

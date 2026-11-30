@@ -143,6 +143,50 @@ export function readRuntimeKind(contractPath) {
  * know there is no process" lead to the same decision here, but only the second
  * one is a fact worth recording.
  */
+/**
+ * Does this project actually render a Vite UI?
+ *
+ * `index.html` is Vite's entry; JSX under `src/` is the React/Solid signal. A
+ * dependency is NOT evidence: the bundle's own reconciler used to add
+ * `@vitejs/plugin-react` to headless projects, which then made every guess based
+ * on it self-fulfilling.
+ *
+ * Used only to corroborate an *undeclared* profile. An explicit `--profile=react`
+ * is a human statement and always wins: a fresh React seed has no `index.html` yet
+ * (the feature creates it), and stripping its `dev` script would break it.
+ */
+export function detectViteUi(projectRoot) {
+  if (!projectRoot) return true;
+  try {
+    if (fs.existsSync(path.join(projectRoot, 'index.html'))) return true;
+  } catch {
+    /* unreadable root: fall through to the source scan */
+  }
+
+  const pending = [path.join(projectRoot, 'src')];
+  let visited = 0;
+  while (pending.length && visited < 2000) {
+    const dir = pending.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      visited += 1;
+      if (entry.isDirectory()) {
+        if (!['node_modules', 'dist', 'build', '.git'].includes(entry.name)) {
+          pending.push(path.join(dir, entry.name));
+        }
+      } else if (/\.(tsx|jsx)$/.test(entry.name)) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
 export function detectRuntimeKind(projectRoot, explicitContract) {
   if (explicitContract) return readRuntimeKind(explicitContract);
 
@@ -210,6 +254,10 @@ export function reconcile(pkg, options = {}) {
     // How the FEATURE runs, from specs/<feature>/runtime.json: 'http' | 'none' | ''
     // ('' = no contract yet). Distinct from `profile`, which describes the project.
     runtimeKind = '',
+    // The manifest's directory, so an undeclared profile can be corroborated by
+    // the tree (`index.html`, JSX under src/). Optional: pure callers and tests
+    // pass no root and keep the flag-only behaviour.
+    projectRoot = '',
   } = options;
 
   const tplDev = template.devDependencies || {};
@@ -327,9 +375,29 @@ export function reconcile(pkg, options = {}) {
   // it back when the feature really serves HTTP.
   const apiRuntime = profile === 'api' ? runtimeKind || 'unknown' : 'http';
 
+  // An explicit UI profile is a statement about the project and wins. An ABSENT
+  // one (what `bootstrap-project-env.sh --has-ui=true` produces, because has_ui
+  // describes the FEATURE) must be corroborated by the tree, or a headless API
+  // ends up with `dev: "vp dev"` and `@vitejs/plugin-react` — measured twice in
+  // real runs, and the reason a `completed` run shipped a dev server that 404s.
+  const declaredUi = profile === 'react' || profile === 'vanilla' || profile === 'fullstack';
+  // Every non-Vite framework this bundle knows (Next, Nuxt, Astro, Remix,
+  // SvelteKit) renders a UI by definition, so its own dev server is correct even
+  // without an index.html.
+  const hasUiProject =
+    declaredUi || framework !== 'vite' || (profile === '' && detectViteUi(projectRoot));
+
   if (apiRuntime === 'http') {
-    if (profile === 'api') setScript('dev:api', API_DEV_ENTRY);
-    setScript('dev', profile === 'api' ? 'npm run dev:api' : DEV_BY_FRAMEWORK[framework] || 'vp dev');
+    if (profile === 'api') {
+      setScript('dev:api', API_DEV_ENTRY);
+      setScript('dev', 'npm run dev:api');
+    } else if (hasUiProject) {
+      setScript('dev', DEV_BY_FRAMEWORK[framework] || 'vp dev');
+    } else {
+      const why = 'no index.html and no JSX under src/: a dev server would serve nothing';
+      removeScript('dev', why);
+      removeScript('dev:api', why);
+    }
   } else {
     const why =
       apiRuntime === 'none'
@@ -397,8 +465,10 @@ export function reconcile(pkg, options = {}) {
     // project owns actually invokes it (a human may use it for their own tooling).
     const tsxInUse = Object.values(next.scripts).some((value) => /(^|\s)tsx(\s|$)/.test(String(value)));
     if (!tsxInUse) removeDep('devDependencies', 'tsx', 'no script invokes it (headless feature)');
-  } else if (framework === 'vite' && (profile === 'react' || profile === '')) {
+  } else if (framework === 'vite' && (profile === 'react' || (profile === '' && hasUiProject))) {
     // Only the React config imports these; the vanilla and agnostic ones do not.
+    // `hasUiProject` keeps an undeclared profile from pulling React into a
+    // headless project just because `has_ui` was true for one feature.
     ensureDev('@vitejs/plugin-react', pluginReactVersion, 'vite.config.ts imports it');
     ensureDev('@shadcn/lint', shadcnLintVersion, 'vite.config.ts lint plugin');
   }
@@ -623,6 +693,7 @@ function main(argv) {
     // Discovery, not plumbing: every caller (install.sh, bootstrap-project-env.sh)
     // benefits without passing a flag, and the manifest's own directory is the
     // only place specs/ can live.
+    projectRoot: path.dirname(path.resolve(args.manifest)),
     runtimeKind: detectRuntimeKind(path.dirname(path.resolve(args.manifest)), args.runtime),
   });
 

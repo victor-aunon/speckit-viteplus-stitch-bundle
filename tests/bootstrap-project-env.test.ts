@@ -210,6 +210,10 @@ describe('bootstrap-project-env.sh', () => {
       JSON.stringify({ name: 'incomplete-app', scripts: { test: 'vitest run' } }),
       'utf8'
     );
+    // A Vite UI project: `dev: vp dev` is only ever written when the tree proves
+    // there is an app to serve (index.html or JSX under src/). Without this the
+    // reconciler correctly refuses to invent a dev server.
+    fs.writeFileSync(path.join(tempDir, 'index.html'), '<div id="root"></div>', 'utf8');
 
     const output = runBash(scriptPath, [`--root=${tempDir}`, '--no-git', '--no-templates']);
 

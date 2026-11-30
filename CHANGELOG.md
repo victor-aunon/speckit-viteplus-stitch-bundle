@@ -14,6 +14,19 @@ one-file change plus this changelog.
 
 ### Fixed
 
+- **A feature-level flag decided the project's dev script.** `has_ui` describes the
+  FEATURE, but `bootstrap-project-env.sh --has-ui=true` passes an empty
+  `--profile` to the reconciler, which read that as "this project is a Vite app"
+  and wrote `dev: "vp dev"` plus `@vitejs/plugin-react` into a headless API. A
+  real run shipped a `completed` feature whose `npm run dev` booted a Vite server
+  with no app to serve. An *undeclared* profile is now corroborated by the tree
+  (`index.html`, or JSX under `src/`, bounded walk); an explicit
+  `--profile=react|vanilla|fullstack` still wins, because a fresh React seed has
+  no entry file yet (the feature creates it), and a non-Vite framework (Next,
+  Nuxt, Astro, Remix, SvelteKit) renders a UI by definition. Without evidence of
+  a UI, the bundle removes a `dev` script it owns and says why instead of
+  inventing one.
+
 - **The formatter and the anti-tampering gate asked for opposite things.**
   `bootstrap-project-env.sh` materializes `tests/design/design-audit.spec.ts` and
   `playwright.design.config.ts` from the bundle, unformatted. `vp check` reported
