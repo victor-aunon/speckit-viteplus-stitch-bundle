@@ -14,6 +14,29 @@ one-file change plus this changelog.
 
 ### Fixed
 
+- **The examples' launch commands were unverified and one installed the wrong
+  archetype.** `examples/4-vanilla-web` has no React dependency, so
+  `install.sh`'s auto-detection fell through to `react`: a zero-framework example
+  got `AGENTS.react.md`, the React `vite.config.ts`, and `@vitejs/plugin-react`,
+  `@shadcn/lint` and `jsdom` added to its manifest. Every README now pins
+  `--profile` explicitly, installs are documented to run from a copy (in place, the
+  workflow `git init`s a nested repository under `examples/` that the outer repo
+  cannot guard), and `2-react-vite` / `4-vanilla-web` ship the `index.html` their
+  own `build: "vp build"` needs. `tests/examples-readme.test.ts` now parses the
+  READMEs and holds every flag, workflow input and `$(cat ...)` reference to the
+  real contract, which is what would have caught this: the previous suite only
+  checked that the starter files existed.
+
+- **`bootstrap_deps` compared a rendered boolean against a literal.**
+  `workflow.yml` tested `[ "{{ inputs.has_ui }}" = "true" ]`, but the workflow
+  renders a Python boolean, so `has_ui: true` arrives as `True` and the clause was
+  always false. On a re-run whose `node_modules` existed but `@playwright/test`
+  did not, the dependency install was skipped, the visual gate went red, and the
+  repair agent — which has no shell — stalled on it. The step now normalises with
+  `case ... in true|True|1)`, and `tests/workflow-integrity.test.ts` fails if any
+  shell payload ever compares an interpolated input against `"true"`/`"false"`
+  again.
+
 - **`--has-ui=False` was not recognised, so a headless API project was bootstrapped
   as a React app.** The workflow renders `--has-ui={{ inputs.has_ui }}` by
   stringifying a Python value, so the argument arrives as the text `False`.
