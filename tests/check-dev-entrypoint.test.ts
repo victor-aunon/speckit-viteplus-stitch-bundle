@@ -210,6 +210,53 @@ describe('Runtime entrypoint contract gate', () => {
     }
   });
 
+  it('does not let an installed React dependency pass for a UI', () => {
+    // Regression: the api-profile bootstrap used to add `@vitejs/plugin-react` to
+    // a headless project (a capitalised `--has-ui=False` was not recognised).
+    // The old `hasUi` heuristic trusted that dependency, so this gate declared a
+    // UI and stayed silent about the very `dev: "vp dev"` lie it exists to catch.
+    // A dependency the toolchain installs can never be evidence of a UI.
+    const dir = makeProject({
+      'package.json': JSON.stringify({
+        name: 'headless-api-with-react-dep',
+        scripts: { dev: 'vp dev' },
+        devDependencies: { '@vitejs/plugin-react': '^6.3.0', '@shadcn/lint': '^0.2.5' },
+      }),
+      'src/config/env.ts': 'export const env = {};\n',
+      'specs/001-shortener/runtime.json': JSON.stringify({
+        kind: 'none',
+        reason: 'domain library, consumed in-process',
+      }),
+    });
+    try {
+      const result = runGate(dir, ['--require-contract']);
+      expect(result.status).toBe(1);
+      expect(result.output).toContain('no Vite UI');
+      expect(result.output).toContain('npm pkg delete scripts.dev');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  it('recognises a UI from JSX under src/ even without index.html', () => {
+    // Next/SvelteKit-style projects have no index.html; JSX in the source tree is
+    // the signal that keeps this gate from demanding the app's dev script change.
+    const dir = makeProject({
+      'package.json': JSON.stringify({ name: 'next-ish', scripts: { dev: 'vp dev' } }),
+      'src/app/page.tsx': 'export default function Page() { return null; }\n',
+      'specs/001-shortener/runtime.json': JSON.stringify({
+        kind: 'none',
+        reason: 'domain library, consumed in-process',
+      }),
+    });
+    try {
+      const result = runGate(dir, ['--require-contract']);
+      expect(result.status).toBe(0);
+    } finally {
+      removeDir(dir);
+    }
+  });
+
   it('leaves the dev script of a project that really has a UI alone', () => {
     // The model this gate exists for: `has_ui` (and the runtime kind) describe the
     // FEATURE. A headless feature inside a React/Vite app must not lose the app's

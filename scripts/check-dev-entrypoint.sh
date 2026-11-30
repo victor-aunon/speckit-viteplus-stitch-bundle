@@ -299,8 +299,11 @@ echo "✓ Declared kind: $KIND"
 #   - `dev: "vp dev"` in a project with no Vite app. `vp dev` is a built-in that
 #     always boots the Vite dev server, which for a headless project answers 404
 #     on `/` and `/index.html` — measured, not assumed — so nothing ever fails.
-# It stays silent for a project that DOES have a UI (`index.html`, `src/components`
-# or React): there `dev: vp dev` is correct and must not be touched.
+# It stays silent for a project that DOES have a UI (`index.html`, JSX under
+# `src/`, a components directory): there `dev: vp dev` is correct and must not be
+# touched. "Has a UI" is read from the SOURCE TREE and never from a dependency:
+# the installer used to add `@vitejs/plugin-react` to a headless project, and a
+# dependency check then declared a UI, silencing exactly the check above.
 manifest_problems() {
   node -e '
     const fs = require("fs");
@@ -311,7 +314,6 @@ manifest_problems() {
       process.exit(0);
     }
     const scripts = pkg.scripts || {};
-    const deps = Object.assign({}, pkg.dependencies, pkg.devDependencies);
     const problems = [];
 
     const entryFiles = (command) =>
@@ -334,11 +336,42 @@ manifest_problems() {
     }
 
     const viteBuiltin = /(^|\s)(vp|vite|vite-plus)\s+(dev|serve|preview)(\s|$)/;
+
+    // JSX anywhere under src/ is the honest UI signal for React/Solid/etc.: a
+    // dependency in package.json is not, because the bundle itself used to put
+    // one there. `index.html` covers Vite, Vue, Svelte and vanilla. Bounded walk:
+    // a pathological tree must not turn a gate into a hang.
+    const hasJsx = (() => {
+      const pending = ["src"];
+      let visited = 0;
+      while (pending.length && visited < 2000) {
+        const dir = pending.pop();
+        let entries;
+        try {
+          entries = fs.readdirSync(dir, { withFileTypes: true });
+        } catch {
+          continue;
+        }
+        for (const entry of entries) {
+          visited += 1;
+          if (entry.isDirectory()) {
+            if (!["node_modules", "dist", "build", ".git"].includes(entry.name)) {
+              pending.push(dir + "/" + entry.name);
+            }
+          } else if (/\.(tsx|jsx)$/.test(entry.name)) {
+            return true;
+          }
+        }
+      }
+      return false;
+    })();
+
     const hasUi =
       fs.existsSync("index.html") ||
       fs.existsSync("src/components") ||
-      Boolean(deps.react) ||
-      Boolean(deps["@vitejs/plugin-react"]);
+      fs.existsSync("src/App.tsx") ||
+      fs.existsSync("src/App.jsx") ||
+      hasJsx;
 
     if (viteBuiltin.test(String(scripts.dev || "")) && !hasUi) {
       problems.push(
@@ -347,6 +380,7 @@ manifest_problems() {
       problems.push(
         "That command only boots the Vite dev server, which answers 404 on / for a headless project: remove it."
       );
+      problems.push("Remove it with: npm pkg delete scripts.dev");
       problems.push(
         "An API entrypoint belongs in its own script (dev:api) plus runtime.json with kind:http."
       );
