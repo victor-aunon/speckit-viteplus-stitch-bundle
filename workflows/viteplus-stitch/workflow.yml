@@ -462,8 +462,17 @@ steps:
     type: shell
     continue_on_error: true
     run: |
+      # Booleans are rendered as the text of a Python value, so `has_ui: true`
+      # arrives as `True` here. Comparing it against "true" disabled the second
+      # clause: on a re-run whose node_modules exists but @playwright/test does
+      # not, the install was skipped, the visual gate went red, and the repair
+      # agent (which has no shell) stalled on it.
+      HAS_UI_FLAG=false
+      case '{{ inputs.has_ui }}' in
+        true|True|1) HAS_UI_FLAG=true ;;
+      esac
       if [ -f package.json ]; then
-        if [ ! -d node_modules ] || { [ "{{ inputs.has_ui }}" = "true" ] && [ ! -d node_modules/@playwright/test ]; }; then
+        if [ ! -d node_modules ] || { [ "$HAS_UI_FLAG" = "true" ] && [ ! -d node_modules/@playwright/test ]; }; then
           echo "Installing dependencies..." >/dev/tty 2>/dev/null || true
           npm install --no-audit --no-fund || vp install || pnpm install || true
         fi

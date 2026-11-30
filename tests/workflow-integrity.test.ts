@@ -152,6 +152,26 @@ describe('workflow integrity', () => {
     expect(missing).toEqual([]);
   });
 
+  it('never compares a rendered boolean against a literal', () => {
+    // `run:` blocks are rendered before bash sees them, and a Python boolean is
+    // stringified as `True`/`False`. `[ "{{ inputs.has_ui }}" = "true" ]` is
+    // therefore always false, and it silently disabled the Playwright install
+    // check: on a re-run with node_modules present the deps step skipped the
+    // install, the visual gate went red and the shell-less repair agent stalled.
+    // `condition:` is safe (evaluated in Python, not interpolated), so only the
+    // shell payloads and `case` arms are scanned.
+    const offenders: string[] = [];
+    for (const text of strings) {
+      for (const match of text.matchAll(/\{\{\s*(inputs\.[a-z_]+)\s*\}\}/g)) {
+        const rest = text.slice(match.index ?? 0);
+        if (/^\{\{\s*inputs\.[a-z_]+\s*\}\}"?\s*(?:=|!=)\s*"?(?:true|false)"?/.test(rest)) {
+          offenders.push(`${match[1]} compared textually`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('keeps the schema test step list in sync with the workflow', () => {
     const schemaTest = fs.readFileSync(path.join(root, 'tests/workflow-schema.test.ts'), 'utf8');
     const start = schemaTest.indexOf('expect(stepIds).toEqual([');
