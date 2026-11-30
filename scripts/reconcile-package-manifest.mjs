@@ -97,7 +97,13 @@ const BUNDLE_DEFAULT_SCRIPTS = {
 // manifest is ours from top to bottom and the profile says it does not belong.
 const REACT_SURFACE = {
   dependencies: ['react', 'react-dom', '@types/react', '@types/react-dom'],
-  devDependencies: ['@vitejs/plugin-react', '@shadcn/lint'],
+  devDependencies: [
+    '@vitejs/plugin-react',
+    '@shadcn/lint',
+    // React test tooling: a profile with no components has nobody to render.
+    '@testing-library/react',
+    '@testing-library/user-event',
+  ],
 };
 
 const VISUAL_GATE_DEPS = ['@playwright/test', '@axe-core/playwright'];
@@ -220,6 +226,8 @@ export function reconcile(pkg, options = {}) {
   const axeVersion = tplDev['@axe-core/playwright'] || '^4.14.0';
   const typesNodeVersion = tplDev['@types/node'] || '^26.6.11';
   const jsdomVersion = tplDev.jsdom || '^31.0.1';
+  const testingLibraryVersion = tplDev['@testing-library/react'] || '^16.3.3';
+  const userEventVersion = tplDev['@testing-library/user-event'] || '^14.6.13';
 
   const next = structuredClone(pkg);
   next.scripts = next.scripts || {};
@@ -419,6 +427,17 @@ export function reconcile(pkg, options = {}) {
   // dies on `document is not defined` before it asserts anything.
   if (profile === 'react' || profile === 'vanilla') {
     ensureDev('jsdom', jsdomVersion, 'vitest jsdom environment for component tests');
+  }
+
+  // The workflow's UI specs demand "Vitest and Testing Library" for user
+  // interactions, but nothing installed it: agents fell back to hand-rolled
+  // `createRoot` + `dispatchEvent` tests, and those silently don't work — writing
+  // `input.value` directly bypasses React's value tracker, so `onChange` never
+  // fires and a form the user filled in looks empty to the submit handler. Ship
+  // the tool the contract asks for.
+  if (profile === 'react') {
+    ensureDev('@testing-library/react', testingLibraryVersion, 'component interaction tests');
+    ensureDev('@testing-library/user-event', userEventVersion, 'typed user interactions in tests');
   }
 
   // ---------------------------------------------------------------------------

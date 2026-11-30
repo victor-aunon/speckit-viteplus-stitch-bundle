@@ -86,6 +86,34 @@ describe('reconcile-package-manifest (pure)', () => {
     expect(manifest.scripts.build).toBe('vp pack src/main.ts');
   });
 
+  it('ships Testing Library only where React components exist', () => {
+    // The workflow's UI specs demand "Vitest and Testing Library" for user
+    // interactions, and nothing installed it: agents hand-rolled
+    // `createRoot` + `dispatchEvent` tests, and writing `input.value` directly
+    // bypasses React's value tracker, so `onChange` never fires and a filled-in
+    // form looks empty to the submit handler (a real failing test in a real run).
+    const react = reconcileWith({ name: 'spa', scripts: {} }, { profile: 'react', framework: 'vite' });
+    expect(react.manifest.devDependencies['@testing-library/react']).toBe(
+      template.devDependencies['@testing-library/react']
+    );
+    expect(react.manifest.devDependencies['@testing-library/user-event']).toBe(
+      template.devDependencies['@testing-library/user-event']
+    );
+
+    const api = reconcileWith({ name: 'api', scripts: {} }, { profile: 'api', framework: 'vite' });
+    expect(api.manifest.devDependencies['@testing-library/react']).toBeUndefined();
+
+    const apiSeed = reconcileWith(
+      {
+        name: 'api',
+        scripts: {},
+        devDependencies: { '@testing-library/react': '^16.3.3' },
+      },
+      { profile: 'api', framework: 'vite', seed: true }
+    );
+    expect(apiSeed.manifest.devDependencies['@testing-library/react']).toBeUndefined();
+  });
+
   it('declares the Node types the Node-side configs and specs need', () => {
     // `playwright.design.config.ts`, `tests/design/design-audit.spec.ts` and the
     // Vite config itself read process.env. With typeCheck on and no Node types,
