@@ -14,6 +14,41 @@ one-file change plus this changelog.
 
 ### Fixed
 
+- **The formatter and the anti-tampering gate asked for opposite things.**
+  `bootstrap-project-env.sh` materializes `tests/design/design-audit.spec.ts` and
+  `playwright.design.config.ts` from the bundle, unformatted. `vp check` reported
+  them, `check-blast-radius.sh` forbids editing them (an agent that can edit the
+  audit can make the audit pass), and the file that could exclude them from the
+  formatter — `vite.config.ts` — is protected too. Both allowed remedies were
+  illegal, so a repair window could only burn its 900 seconds. All three Vite
+  config templates now list `tests/design/**` and `playwright.design.config.ts` in
+  `IGNORED_GENERATED_PATHS` (which feeds both `lint.ignorePatterns` and
+  `fmt.ignorePatterns`), and `check-quality-gate.sh` distinguishes this case: when
+  *every* unformatted file is protected it fails with
+  `code_quality_protected_formatting` and says "STOP and escalate to a human"
+  instead of prescribing `vp check --fix`. `tests/gate-protected-formatting.test.ts`
+  keeps the gate's mirror of `PROTECTED_PATTERNS` in sync and asserts the
+  templates ignore both paths.
+
+- **The UI specs demanded Testing Library and nothing installed it.** The example
+  spec says "Unit tests using Vitest and Testing Library for user interactions",
+  but no template, script or prompt mentioned the package, so agents hand-rolled
+  `createRoot` + `dispatchEvent` tests. Those do not work: assigning
+  `input.value` directly bypasses React's value tracker, `onChange` never fires,
+  state stays empty and a filled-in form is rejected by its own submit handler
+  (measured: `expected "vi.fn()" to be called 1 times, but got 0 times`).
+  `templates/package.json.tmpl` now ships `@testing-library/react` and
+  `@testing-library/user-event`, the reconciler installs them for the `react`
+  profile (and prunes them from non-React seeds), and a test pins both directions.
+
+- **`AGENTS.md` told agents to run a command its own gate rejects.** The template
+  line for the visual gate was
+  `SPECIFY_HAS_UI=true verify-stitch-design.sh --tokens-only`, which
+  `verify-stitch-design.sh` refuses outright ("--tokens-only is incompatible with
+  --require-ui"), exactly as `guardrails.md` explains. Agents copied it into
+  `tasks.md`, producing a `[verify:design]` task that could never pass. Both
+  AGENTS templates now run the full gate.
+
 - **The examples' launch commands were unverified and one installed the wrong
   archetype.** `examples/4-vanilla-web` has no React dependency, so
   `install.sh`'s auto-detection fell through to `react`: a zero-framework example
