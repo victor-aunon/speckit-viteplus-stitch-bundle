@@ -99,6 +99,39 @@ describe('bootstrap-project-env.sh', () => {
     expect(content).toContain('API & Backend Service Profile');
   });
 
+  it('treats a Python-rendered --has-ui=False as the api profile', () => {
+    // Regression, and the root cause of a real incident: the workflow renders
+    // `--has-ui={{ inputs.has_ui }}` by stringifying a Python value, so the text
+    // is `False`. The old `[ "$HAS_UI" = "false" ]` test missed it, the profile
+    // stayed empty, and the React/Vite branch wrote `dev: "vp dev"`,
+    // `@vitejs/plugin-react` and `build: "vp build"` into a headless API project:
+    // a red bundle gate (no index.html) plus a 400s repair window that had no
+    // shell. One capital letter, three failures.
+    const templatesDir = path.join(tempDir, '.specify/templates');
+    fs.mkdirSync(templatesDir, { recursive: true });
+    for (const name of ['AGENTS.api.md.tmpl', 'package.json.tmpl']) {
+      fs.copyFileSync(path.resolve(__dirname, '../templates', name), path.join(templatesDir, name));
+    }
+    fs.writeFileSync(
+      path.join(tempDir, 'package.json'),
+      JSON.stringify({ name: 'headless-api', scripts: { dev: 'vp dev' } }, null, 2),
+      'utf8'
+    );
+
+    runBash(scriptPath, [`--root=${tempDir}`, '--has-ui=False', '--no-git']);
+
+    const agents = fs.readFileSync(path.join(tempDir, 'AGENTS.md'), 'utf8');
+    expect(agents).toContain('API & Backend Service Profile');
+
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const pkg: any = JSON.parse(fs.readFileSync(path.join(tempDir, 'package.json'), 'utf8'));
+    expect(pkg.scripts.dev).toBeUndefined();
+    expect(pkg.scripts.build).toBe('vp pack src/main.ts');
+    expect(pkg.devDependencies['@vitejs/plugin-react']).toBeUndefined();
+    expect(pkg.devDependencies['@shadcn/lint']).toBeUndefined();
+    expect(pkg.devDependencies['@playwright/test']).toBeUndefined();
+  });
+
   it('always leaves a HEAD even when there is nothing to commit', () => {
     // A repository without a HEAD makes `git diff HEAD` fail, blinding the
     // anti-tampering gate.

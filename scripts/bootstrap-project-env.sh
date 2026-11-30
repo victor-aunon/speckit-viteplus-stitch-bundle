@@ -94,6 +94,20 @@ for arg in "$@"; do
   esac
 done
 
+# A boolean reaches this script as the text the workflow rendered. Spec Kit
+# interpolates `{{ inputs.has_ui }}` by stringifying the value it holds, so the
+# JSON boolean `false` arrives as the text `False`. Comparing that against
+# "false" failed, the profile fell through to the React/Vite branch, and the
+# reconciler then wrote `dev: "vp dev"`, `@vitejs/plugin-react` and
+# `build: "vp build"` into a headless API project: a red bundle gate (no
+# index.html), a stalled repair loop and a `completed` run whose `npm run dev`
+# boots a Vite server. Accept every spelling here, once, instead of trusting
+# each comparison site to remember.
+case "$HAS_UI" in
+  false | False | FALSE | 0 | no | No | NO) HAS_UI=false ;;
+  true | True | TRUE | 1 | yes | Yes | YES) HAS_UI=true ;;
+esac
+
 if [ ! -d "$ROOT" ]; then
   echo "❌ [BOOTSTRAP ERROR]: project root does not exist: $ROOT"
   exit 2
