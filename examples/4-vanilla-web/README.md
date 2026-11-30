@@ -13,8 +13,11 @@ Minimal reference workspace demonstrating how to run the `viteplus-stitch` workf
 From this directory (`examples/4-vanilla-web/`):
 
 ```bash
-# 1. Install the workflow bundle from the project root
-bash ../../scripts/install.sh
+# 1. Install the workflow bundle. --profile is NOT optional here: this example
+#    has no React dependency and (before index.html was added) no HTML entry, so
+#    auto-detection fell through to the react profile and wired a React plugin
+#    plus @shadcn/lint into a zero-framework project.
+bash ../../scripts/install.sh --profile=vanilla
 
 # 2. Run the workflow with the high-leverage spec
 specify workflow run viteplus-stitch \
@@ -23,3 +26,14 @@ specify workflow run viteplus-stitch \
   -i has_ui=true \
   -i auto_continue=true
 ```
+
+> **Run it from a copy, not in place.** Inside this repository the workflow would
+> `git init` a nested repository under `examples/`, which neither the outer
+> repository nor its gates can see:
+>
+> ```bash
+> cp -R examples/4-vanilla-web /tmp/4-vanilla-web && cd /tmp/4-vanilla-web
+> ```
+
+> `index.html` is the Vite entry and ships as an empty shell: the feature wires
+> its own ES module into it during implementation.

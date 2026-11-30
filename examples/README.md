@@ -15,4 +15,23 @@ This directory contains 4 minimal, self-contained reference examples demonstrati
 
 You can inspect the minimal files in each folder or run the workflow against any of them using the one-line commands in their respective `README.md`.
 
-All 4 examples are continuously verified by the project test suite in `tests/examples-integrity.test.ts`.
+**Run them from a copy, not in place.** These folders live inside the bundle's own
+repository, so a workflow run here would `git init` a nested repository under
+`examples/` that the outer repository can neither see nor guard:
+
+```bash
+cp -R examples/2-react-vite /tmp/2-react-vite && cd /tmp/2-react-vite
+```
+
+Every `README.md` pins its archetype with `--profile=<api|react|fullstack|vanilla>`
+on purpose: leaving that to `install.sh` auto-detection is how a zero-framework
+example ended up installed as a React app.
+
+Two test suites cover this directory:
+
+- `tests/examples-integrity.test.ts` — the starter files exist and stay clean (no
+  `src/features`, no `specs/`, explicit `.gitignore` deny-list).
+- `tests/examples-readme.test.ts` — every command in every `README.md` is checked
+  against the real contract: installer flags that `install.sh` accepts, inputs
+  that `workflow.yml` declares, the archetype's profile, `has_ui`, and the entry
+  point its own `build` script needs.
