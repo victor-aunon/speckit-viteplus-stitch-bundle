@@ -10,7 +10,42 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.2] - 2026-11-29
+
 ### Fixed
+
+- **`--has-ui=False` was not recognised, so a headless API project was bootstrapped
+  as a React app.** The workflow renders `--has-ui={{ inputs.has_ui }}` by
+  stringifying a Python value, so the argument arrives as the text `False`.
+  `bootstrap-project-env.sh` tested `[ "$HAS_UI" = "false" ]`, missed it, left
+  `RESOLVED_PROFILE` empty and fell through to the React/Vite branch. That branch
+  wrote `dev: "vp dev"`, added `@vitejs/plugin-react`, `@shadcn/lint`,
+  `@playwright/test` and `@axe-core/playwright`, and replaced the project's real
+  `build` with `vp build`. The red bundle gate (`Cannot resolve entry module
+  index.html`) and a 400-second repair window that could not run a single command
+  both trace back to that one capital letter. Every spelling of the boolean is now
+  normalised once, before any comparison, and the failure mode is no longer
+  fail-open. `reconcile-package-manifest.mjs` gets the same treatment: its CLI
+  parsed two flags with `!== 'false'`, so a capitalised value silently enabled
+  seed mode (rewriting every script and dependency) or the visual design gate.
+
+- **`check-dev-entrypoint.sh` could not see the `dev: "vp dev"` lie it exists to
+  catch.** Its `hasUi` heuristic trusted `dependencies.react` and
+  `devDependencies['@vitejs/plugin-react']` — a dependency the installer itself
+  added to headless projects. The gate therefore declared a UI and stayed silent
+  while the workflow reported `completed` for a project whose `npm run dev` boots
+  a Vite server with no app to serve. "Has a UI" is now read from the source tree
+  only: `index.html`, a components directory, or JSX anywhere under `src/`
+  (bounded walk). A dependency is not evidence of a UI.
+
+- **A cross-family profile change no longer rewrites `build`.**
+  `BUNDLE_DEFAULT_SCRIPTS.build` lists both toolchains (`vp build` and
+  `vp pack`/`tsc`), so "this value is a bundle default" was not proof that the
+  current profile should replace it: the API profile's `vp pack src/main.ts` was
+  silently turned into `vp build`, and `vp build` needs an `index.html`. A
+  same-family correction is still applied; a different toolchain is kept and
+  reported as `! script build kept ...` so the manifest never silently gains a
+  build it cannot run.
 
 - **A headless API project shipped a `dev` script that served nothing.**
   `--profile=api` says the *project* has no UI; it does not say the *feature*
