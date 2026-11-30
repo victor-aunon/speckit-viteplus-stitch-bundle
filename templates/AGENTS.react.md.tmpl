@@ -95,8 +95,10 @@ bash .specify/scripts/bash/check-quality-gate.sh
 # Component & route contract integrity (enforces routes-manifest.json and design fixtures)
 SPECIFY_HAS_UI=true bash .specify/scripts/bash/check-contracts.sh
 
-# Stitch visual tokens & Playwright regression
-SPECIFY_HAS_UI=true bash .specify/scripts/bash/verify-stitch-design.sh --tokens-only
+# Stitch visual tokens & Playwright regression (full gate: `--tokens-only` is
+# rejected while SPECIFY_HAS_UI=true, because a structural check cannot prove
+# that a UI renders)
+SPECIFY_HAS_UI=true bash .specify/scripts/bash/verify-stitch-design.sh
 
 # Performance & bundle budget (max 250KB per chunk, max 1000KB total)
 bash .specify/scripts/bash/check-bundle-budget.sh

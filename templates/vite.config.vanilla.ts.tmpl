@@ -19,7 +19,18 @@
 // edit) and
 // the Stitch design master (`specs/<feature>/designs/**`, the goldens the visual
 // gate compares against). See the React template for the full rationale.
-const IGNORED_GENERATED_PATHS = ['.specify/**', 'specs/**/evidence/**', 'specs/**/designs/**'];
+// Files no agent may edit (check-blast-radius.sh protects them), so the
+// formatter must not require them to change: `vp check` would report them,
+// `vp check --fix` would rewrite them, and the anti-tampering gate would then
+// fail on the rewrite. `tests/design/` holds the vendored visual audit and
+// `playwright.design.config.ts` its viewport/tolerance policy.
+const IGNORED_GENERATED_PATHS = [
+  '.specify/**',
+  'specs/**/evidence/**',
+  'specs/**/designs/**',
+  'tests/design/**',
+  'playwright.design.config.ts',
+];
 
 export default {
   lint: {

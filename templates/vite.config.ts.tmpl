@@ -21,7 +21,18 @@ import { defineConfig } from 'vite-plus';
 //   specs/<feature>/designs/   The Stitch design master and the goldens the visual
 //                          gate compares against. Reformatting it silently moves
 //                          the reference the implementation is graded against.
-const IGNORED_GENERATED_PATHS = ['.specify/**', 'specs/**/evidence/**', 'specs/**/designs/**'];
+// Files no agent may edit (check-blast-radius.sh protects them), so the
+// formatter must not require them to change: `vp check` would report them,
+// `vp check --fix` would rewrite them, and the anti-tampering gate would then
+// fail on the rewrite. `tests/design/` holds the vendored visual audit and
+// `playwright.design.config.ts` its viewport/tolerance policy.
+const IGNORED_GENERATED_PATHS = [
+  '.specify/**',
+  'specs/**/evidence/**',
+  'specs/**/designs/**',
+  'tests/design/**',
+  'playwright.design.config.ts',
+];
 
 export default defineConfig({
   // React Fast Refresh (HMR). @vitejs/plugin-react is a declared dependency;

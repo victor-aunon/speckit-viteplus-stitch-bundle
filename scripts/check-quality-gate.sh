@@ -177,6 +177,54 @@ emit_gate_telemetry() {
 # Two destinations on purpose: the full log lands next to the evidence (the JSON
 # keeps a bounded tail so it stays readable and the history line stays small), and
 # the same tail is embedded so a summary is useful on its own.
+# Paths check-blast-radius.sh forbids an agent to modify. Mirrored on purpose: a
+# formatting failure that names only these cannot be repaired from inside the
+# project, and telling the agent to run `vp check --fix` sends a 15-minute repair
+# window after an impossible task. tests/gate-protected-formatting.test.ts asserts
+# this list stays in sync with the one in check-blast-radius.sh.
+PROTECTED_TOOLING_PATHS=(
+  ".specify/scripts/"
+  ".specify/extensions.yml"
+  ".specify/workflows/"
+  ".specify/memory/"
+  ".specify/templates/"
+  "templates/guardrails.md"
+  "vite.config.ts"
+  "tests/design/"
+  "playwright.design.config.ts"
+)
+
+# `vp check` lists one offending file per line as "path (12ms)".
+unformatted_files() {
+  local log="$1"
+  [ -f "$log" ] || return 0
+  sed -nE 's/^(.*) \([0-9]+ms\)$/\1/p' "$log" 2>/dev/null | sed 's|^\./||' | LC_ALL=C sort -u
+}
+
+# "true" when at least one file was reported and every one of them is protected.
+unformatted_protected_only() {
+  local log="$1" file protected matched
+  local total=0 unprotected=0
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    total=$((total + 1))
+    matched=false
+    for protected in "${PROTECTED_TOOLING_PATHS[@]}"; do
+      case "$file" in
+        *"$protected"*) matched=true ;;
+      esac
+      [ "$matched" = true ] && break
+    done
+    [ "$matched" = true ] || unprotected=$((unprotected + 1))
+  done < <(unformatted_files "$log")
+
+  if [ "$total" -gt 0 ] && [ "$unprotected" -eq 0 ]; then
+    echo true
+  else
+    echo false
+  fi
+}
+
 capture_failure_output() {
   local source_log="$1"
   FAILURE_EXIT="$CHECK_STATUS"
@@ -647,6 +695,29 @@ fi
 if [ $CHECK_STATUS -ne 0 ]; then
   record_failure
   capture_failure_output "$CHECK_LOG_FILE"
+
+  # A contradictory pair of gates: the formatter wants a protected file changed,
+  # the anti-tampering gate forbids changing it. Neither the file nor the ignore
+  # list that would fix it (`vite.config.ts`) is the agent's to edit, so this is
+  # unsatisfiable inside the project and the loop must be told, not retried.
+  if [ "$(unformatted_protected_only "$CHECK_LOG_FILE")" = true ]; then
+    rm -f "$CHECK_LOG_FILE" 2>/dev/null || true
+    write_evidence "failed" "code_quality_protected_formatting"
+    emit_gate_telemetry "failed" "$CHECK_STATUS"
+    echo ""
+    echo "❌ [QUALITY GATE FAILED]: formatting, but only in PROTECTED tooling files."
+    unformatted_files "${EVIDENCE_DIR:-.}/quality-gate.log" 2>/dev/null | sed 's/^/   /' || true
+    echo ""
+    echo "   These paths are listed in check-blast-radius.sh PROTECTED_PATTERNS: you may"
+    echo "   not edit them, and \`vite.config.ts\` (where the formatter ignore list lives)"
+    echo "   is protected too. \`vp check --fix\` would satisfy the formatter and trip the"
+    echo "   anti-tampering gate, so there is no edit inside this project that can pass."
+    echo "   This is a bundle defect, not a code defect: the template's"
+    echo "   IGNORED_GENERATED_PATHS must exclude the protected paths."
+    echo "   STOP and escalate to a human instead of modifying the gate."
+    exit 1
+  fi
+
   rm -f "$CHECK_LOG_FILE" 2>/dev/null || true
   write_evidence "failed" "code_quality"
   emit_gate_telemetry "failed" "$CHECK_STATUS"
