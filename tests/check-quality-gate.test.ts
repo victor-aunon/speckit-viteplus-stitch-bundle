@@ -620,6 +620,154 @@ describe('check-quality-gate.sh', () => {
     }
   });
 
+  it('formats prose-only failures itself instead of asking for an edit nobody may make', () => {
+    // react-vite: `vp check` was red on AGENTS.md, README.md, package.json and four
+    // `specs/*.md`, with no source file in the list. The repair agent had no shell
+    // to run `vp check --fix`, and its prompt forbids file-tool edits to
+    // `package.json`, so the gate demanded a change that could not be made. Prose
+    // and the manifest are workflow/npm-owned, so the gate formats them itself and
+    // re-runs the check. A genuine source file in the same list keeps the normal,
+    // agent-owned failure.
+    const dir = makeGitProject({
+      'package.json': JSON.stringify({ name: 'vite-app', scripts: { test: 'vp test' } }, null, 2),
+      'AGENTS.md': '# agents\n',
+      'specs/001-x/plan.md': '# plan\n',
+    });
+    const binDir = path.join(dir, 'fakebin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const formattedFlag = path.join(binDir, 'formatted.flag');
+    const calls = path.join(binDir, 'vp-calls.log');
+    fs.writeFileSync(
+      path.join(binDir, 'vp'),
+      [
+        '#!/usr/bin/env bash',
+        `printf 'vp %s\\n' "$*" >> "${calls}"`,
+        'case "$1" in',
+        '  fmt) : > "' + formattedFlag + '" ; exit 0 ;;',
+        '  check)',
+        `    if [ -f "${formattedFlag}" ]; then exit 0; fi`,
+        '    printf "AGENTS.md (3ms)\\npackage.json (2ms)\\nspecs/001-x/plan.md (1ms)\\n"',
+        '    exit 1 ;;',
+        'esac',
+        'exit 0',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.chmodSync(path.join(binDir, 'vp'), 0o755);
+
+    try {
+      const output = runBash(scriptPath, ['--skip-tests', '--skip-build'], {
+        cwd: dir,
+        stdio: 'pipe',
+        env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ''}` },
+      });
+
+      expect(output).toContain('Formatting-only failure (documentation/manifest)');
+      expect(fs.readFileSync(calls, 'utf8')).toContain('vp fmt');
+      expect(fs.readFileSync(calls, 'utf8')).toContain('AGENTS.md');
+      // The check ran twice: the second time for real, after the formatting.
+      expect(fs.readFileSync(calls, 'utf8').match(/vp check/g)?.length ?? 0).toBeGreaterThanOrEqual(2);
+      expect(output).toContain('Code style, types, complexity');
+    } finally {
+      removeDir(dir);
+    }
+  });
+
+  /**
+   * A project whose `vp` stub reports exactly *checkOutput* from `check` and marks
+   * itself formatted once `fmt` runs. Two separate `it` blocks on purpose: each
+   * `execFileSync` blocks the worker's event loop, and one block running four gate
+   * invocations trips vitest's "Timeout calling onTaskUpdate".
+   */
+  function stubFormattingProject(checkOutput: string): {
+    dir: string;
+    binDir: string;
+    calls: string;
+    env: NodeJS.ProcessEnv;
+  } {
+    const dir = makeGitProject({
+      'package.json': JSON.stringify({ name: 'vite-app', scripts: { test: 'vp test' } }, null, 2),
+      'src/App.tsx': 'export default 1;\n',
+    });
+    const binDir = path.join(dir, 'fakebin');
+    fs.mkdirSync(binDir, { recursive: true });
+    const formattedFlag = path.join(binDir, 'formatted.flag');
+    const calls = path.join(binDir, 'vp-calls.log');
+    fs.writeFileSync(
+      path.join(binDir, 'vp'),
+      [
+        '#!/usr/bin/env bash',
+        `printf 'vp %s\\n' "$*" >> "${calls}"`,
+        'case "$1" in',
+        '  fmt) : > "' + formattedFlag + '" ; exit 0 ;;',
+        '  check)',
+        `    if [ -f "${formattedFlag}" ]; then exit 0; fi`,
+        `    printf '%s\\n' "${checkOutput}"`,
+        '    exit 1 ;;',
+        'esac',
+        'exit 0',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+    fs.chmodSync(path.join(binDir, 'vp'), 0o755);
+    return {
+      dir,
+      binDir,
+      calls,
+      env: { ...process.env, PATH: `${binDir}${path.delimiter}${process.env.PATH ?? ''}` },
+    };
+  }
+
+  it('formats a formatting-only failure in SOURCE code itself, then re-checks', () => {
+    // react-vite, verbatim: `code_quality` red on four unformatted source files,
+    // the only remedy in evidence being `vp check --fix` — a shell command the
+    // dispatched agent did not have. The repair agent burned 54 minutes and wrote
+    // nothing. Everything else in that project was green (9 tests, clean build).
+    const project = stubFormattingProject(
+      'error: Formatting issues found\nsrc/App.tsx (3ms)\n\nFound formatting issues in 1 file'
+    );
+    try {
+      const output = runBash(scriptPath, ['--skip-tests', '--skip-build'], {
+        cwd: project.dir,
+        stdio: 'pipe',
+        env: project.env,
+      });
+      expect(output).toContain('Formatting-only failure (formatting)');
+      expect(fs.readFileSync(project.calls, 'utf8')).toContain('vp fmt');
+      expect(output).toContain('Code style, types, complexity');
+    } finally {
+      removeDir(project.dir);
+    }
+  });
+
+  it('never auto-fixes when the report also carries a lint or type finding', () => {
+    // The anti-weakening half. `vp check --fix` would silence the lint finding
+    // along with the whitespace, so formatting is fixed and lint is NOT: the gate
+    // must stay red.
+    const project = stubFormattingProject(
+      'error: Formatting issues found\nsrc/App.tsx (3ms)\nerror: Lint or type issues found\n  x src/App.tsx:1:1  lint/no-unused-vars  LINT-MUST-SURVIVE'
+    );
+    try {
+      let status = 0;
+      try {
+        runBash(scriptPath, ['--skip-tests', '--skip-build'], {
+          cwd: project.dir,
+          stdio: 'pipe',
+          env: project.env,
+        });
+      } catch (error: any) {
+        status = typeof error.status === 'number' ? error.status : 1;
+      }
+      expect(status).toBe(1);
+      const calls = fs.existsSync(project.calls) ? fs.readFileSync(project.calls, 'utf8') : '';
+      expect(calls).not.toContain('vp fmt');
+    } finally {
+      removeDir(project.dir);
+    }
+  });
+
   it('removes the failure log when the gate passes', () => {
     // A green gate sitting next to the previous failure's log reads as current
     // evidence. A real audit had to explain it away in its own report.

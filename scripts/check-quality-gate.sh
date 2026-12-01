@@ -225,6 +225,53 @@ unformatted_protected_only() {
   fi
 }
 
+# Documentation and the package manifest are not code. The workflow writes the
+# prose (`specs/<feature>/*.md`, `AGENTS.md`) and npm/the reconciler write the
+# manifest, so asking the feature agent to format them is asking for an edit it
+# is not allowed to make (the repair prompt forbids file-tool edits to
+# `package.json`). `vp check` still reports them, and a run whose only red check
+# was nine prose/JSON files spent a whole repair window on it.
+#
+# Only when EVERY unformatted file is one of these does the gate format them
+# itself and re-run the check. One real source file in the list turns this back
+# into a normal, agent-owned code-quality failure.
+unformatted_docs_only() {
+  local log="$1" file total=0 non_docs=0
+  while IFS= read -r file; do
+    [ -n "$file" ] || continue
+    total=$((total + 1))
+    case "$file" in
+      *.md|package.json) ;;
+      *) non_docs=$((non_docs + 1)) ;;
+    esac
+  done < <(unformatted_files "$log")
+
+  if [ "$total" -gt 0 ] && [ "$non_docs" -eq 0 ]; then
+    echo true
+  else
+    echo false
+  fi
+}
+
+# True when the ONLY finding `vp check` reported is formatting.
+#
+# The tool names lint/type problems in their own line ("error: Lint or type issues
+# found"), so its absence is the signal. Formatting is mechanical: oxfmt decides,
+# whitespace encodes no defect, and no human judgment is being overridden by
+# fixing it. Lint, types, complexity, tests and build are NEVER auto-fixed.
+formatting_only() {
+  local log="$1"
+  if [ ! -f "$log" ]; then
+    echo false
+    return 0
+  fi
+  if grep -qi 'Formatting issues found' "$log" && ! grep -qi 'Lint or type issues found' "$log"; then
+    echo true
+  else
+    echo false
+  fi
+}
+
 capture_failure_output() {
   local source_log="$1"
   FAILURE_EXIT="$CHECK_STATUS"
@@ -690,6 +737,47 @@ if [ "$AUTO_FIX" = true ]; then
   $VP_CMD check --fix 2>&1 | tee "$CHECK_LOG_FILE" || CHECK_STATUS=$?
 else
   $VP_CMD check 2>&1 | tee "$CHECK_LOG_FILE" || CHECK_STATUS=$?
+fi
+
+# Formatting is mechanical, so the gate fixes it instead of spending a repair
+# window on it. THREE things are true at once here:
+#   - oxfmt is the authority on whitespace; no defect is being hidden by applying it;
+#   - `vp check --fix` is deliberately NOT used, because it would also silence lint
+#     and type findings, which DO encode judgment;
+#   - a protected path is never rewritten (the contradiction is reported below).
+#
+# What this closes: a real run (react-vite) failed `code_quality` on four
+# unformatted SOURCE files, the only remedy in evidence being `vp check --fix` — a
+# shell command the dispatched agent did not have — and the repair agent burned
+# 54 minutes in a window that produced nothing. Everything else in that project was
+# green: 9 tests passed and the build compiled.
+if [ $CHECK_STATUS -ne 0 ] && [ "$(unformatted_protected_only "$CHECK_LOG_FILE")" != true ]; then
+  AUTO_FORMAT_REASON=""
+  if [ "$(unformatted_docs_only "$CHECK_LOG_FILE")" = true ]; then
+    AUTO_FORMAT_REASON="documentation/manifest"
+  elif [ "$(formatting_only "$CHECK_LOG_FILE")" = true ]; then
+    AUTO_FORMAT_REASON="formatting"
+  fi
+
+  if [ -n "$AUTO_FORMAT_REASON" ]; then
+    # The gate owns its own effect: it graded files it can format. This is not a
+    # pass -- the check is re-run and its real exit code decides.
+    AUTO_FORMAT_FILES=()
+    while IFS= read -r fmt_file; do
+      [ -n "$fmt_file" ] && AUTO_FORMAT_FILES+=("$fmt_file")
+    done < <(unformatted_files "$CHECK_LOG_FILE")
+
+    if [ "${#AUTO_FORMAT_FILES[@]}" -gt 0 ]; then
+      echo ""
+      echo "ℹ️  Formatting-only failure (${AUTO_FORMAT_REASON}); the gate formats it and re-checks:"
+      printf '     %s\n' "${AUTO_FORMAT_FILES[@]}"
+      if $VP_CMD fmt "${AUTO_FORMAT_FILES[@]}" >/dev/null 2>&1; then
+        : > "$CHECK_LOG_FILE" 2>/dev/null || true
+        CHECK_STATUS=0
+        $VP_CMD check 2>&1 | tee "$CHECK_LOG_FILE" || CHECK_STATUS=$?
+      fi
+    fi
+  fi
 fi
 
 if [ $CHECK_STATUS -ne 0 ]; then
