@@ -351,12 +351,14 @@ The agent executes tasks phase by phase.
 - In **interactive mode** (`auto_continue: false`): pauses after each phase for human review.
 - In **unattended mode** (`auto_continue: true`): executes all implementation phases continuously.
 
+**An implement window that changes nothing fails here, on the spot.** The engine records a command step as `completed` from the CLI's exit code, and a headless CLI with no write or no shell tools exits 0 having done nothing. `implement_baseline` / `implement_progress` bracket the unattended window with the same `repair-loop-guard.sh` fingerprint the repair loop uses: if tasks are still unchecked and the tree is byte-identical, the run stops and names the capability cause instead of spending three repair windows on it. (A real run reached the gates with 44 of 44 implementation tasks untouched and then burned 40 minutes in a repair window that could not write either.)
+
 ### Step 9: Imperative Shell Quality Gates & Self-Healing (`bootstrap_env`, `gate_*`, `repair_gates`)
 Once tasks are complete, the workflow engine executes deterministic shell gates in the host OS with `continue_on_error: true`:
 1. **`bootstrap_deps`**: Ensures `node_modules` exists via `vp install` or `npm install`.
 2. **`bootstrap_env`**: Runs `bootstrap-project-env.sh` — deterministic, idempotent `git init` + baseline commit and Playwright config/design-audit materialization. Machine-local state (`.specify/.repair-loop/**`, `.specify/.circuit-breaker-state`, `.specify/telemetry.jsonl`, `.specify/workflows/runs/**`) is excluded from the commit by explicit pathspec, because it is rewritten on every run and committing it turns the history into a log of the loop's own bookkeeping — see [The tooling baseline commit](#9-bootstrap-project-envsh-deterministic-project-bootstrap). The same script also runs first, as `bootstrap_env_early`, before any agent step. No LLM involved: these were never application bugs. It also runs **first** (`bootstrap_env_early`, right after `guardrails` and before any agent step), so no gate ever audits an ancestor repository — the `$HOME` trap — while spec, plan or designs are being written. The baseline commit uses `--allow-empty`, so a project with nothing to stage still gets a `HEAD` for `git diff HEAD`.
 3. **`gate_quality`**: Runs `check-quality-gate.sh` (Vite+ / Oxfmt / Oxlint / Clean Architecture boundaries / executed-test count / compilation).
-4. **`gate_bundle`**: Runs `check-bundle-budget.sh` (production asset limits <250KB per chunk, <1000KB total).
+4. **`gate_bundle`**: Runs `check-bundle-budget.sh` (production asset limits <250KB per chunk, <1000KB total). A `dist/` with no JavaScript asset is recorded as `metrics.js_assets: 0` / `metrics.empty: true` and says so out loud — a 2 KB "pass" over an absent application is not a pass. If a declared entry (`src/main.*`, `src/App.*`, `app/page.*`, `pages/index.*`) emitted no JS at all, the gate fails: the build dropped the app.
 5. **`gate_runtime`** (when `has_ui: false`): Runs `check-dev-entrypoint.sh --require-contract` — starts the command declared in `specs/<feature>/runtime.json`, probes its port/readiness path, and fails without HTTP 2xx. Treats an already-occupied port as an error instead of grading a process it did not start.
 6. **`gate_contracts`** (when `has_ui: true`): Runs `check-contracts.sh --require-ui` (selectors must exist in `src/`) and `verify-stitch-design.sh --require-ui` (full Playwright).
 7. **`gate_tasks`**: Runs `check-tasks-complete.sh`; unchecked items in `tasks.md` fail the gate.
@@ -750,6 +752,8 @@ All quality gates installed in `.specify/scripts/bash/` can be executed independ
 The regression gate counts what actually ran: **zero executed tests fail the gate**, and an unparseable test report fails too. Colourised and progress-aware reports (`\033[2m      Tests \033[22m 15 passed`, or a summary glued to the previous line by a `\r`) are normalised before counting instead of being declared unparseable. The runner is the one vp recognises as the project's: the built-in `vp test --run` when `vite-plus` is declared in `package.json`, otherwise the declared `test` script (`vp run test` / `npm test --`), with the built-in as a fallback when no script exists. `--allow-no-tests` is a human-owned escape hatch that records `regression_tests: skipped` in evidence instead of faking a pass. The project root must own its git repository; if `git rev-parse --show-toplevel` resolves above it (the `$HOME` trap), the gate stops instead of auditing the ancestor repo.
 Runs formatting (Oxfmt Airbnb), linting (Oxlint with complexity limits), TypeScript strict types, Clean Architecture boundary checks, centralized env guard, regression test suite, and application compilation/build verification.
 
+**Formatting is mechanical; the gate fixes it, the agent never chases it.** Two cases, one rule. (a) Prose and the manifest: `*.md`, `**/*.md` and `package.json` are excluded in the shipped Vite configs, because the workflow writes the prose and `npm pkg set`/the reconciler write the manifest, while the repair prompt forbids file-tool edits to `package.json`. (b) Source code: when the *only* finding `vp check` reports is formatting, the gate runs `vp fmt` on those files and re-runs the check — for old configs and new ones alike. `vp check --fix` is deliberately never used, because it would silence lint and type findings too; any report carrying a lint, type, complexity, test or build failure stays red and stays the agent's to fix, and a protected path is escalated instead of rewritten. A real run lost 54 minutes of repair on four unformatted source files while its project had 9 passing tests and a clean build.
+
 ```bash
 # Run all deterministic checks (including tests and compilation)
 bash .specify/scripts/bash/check-quality-gate.sh
@@ -955,6 +959,8 @@ Resolves environment, tooling, and configuration prerequisites deterministically
      agent may not touch the file that the checker rewrites.
    - In pre-existing git repositories, commits untracked tooling assets (`.specify/scripts/**`, `extensions.yml`, `memory/`, `templates/`) into a tooling baseline snapshot (`chore: baseline specify tooling snapshot`), ensuring `check-blast-radius.sh` starts clean and avoids false-positive scope violations.
 
+     **The trigger is "this run created a file", not a list of names.** `AGENTS.md`, `playwright.design.config.ts` and `tests/design/` are written by this script, and the last two are `PROTECTED_PATTERNS`: leaving a freshly materialized one untracked makes the very next gate fail at `blast_radius` ("Modification to protected tooling/gate file detected") before it reads any application code, and neither editing nor deleting the file is legal. A repository whose first bootstrap already committed `.specify/` hits exactly that on its second run. The script therefore snapshots the untracked set before it writes anything and commits everything that became untracked during the run, so a template, profile or framework added later is covered without touching this logic. A *modified* tracked tooling file is still left dirty on purpose — that is tampering, and the gate has to see it. `tests/bootstrap-tooling-invariant.test.ts` boots the script twice for 13 profile/framework/`has_ui` combinations and then runs the real `check-blast-radius.sh --check-scope` on each.
+
      **This commit can fire more than once — expect one per repair iteration.** `reset_breaker` re-runs this script, so a run that repairs three times leaves three of these commits. They are machine bookkeeping, not work: the author is `spec-kit bootstrap`, the message is fixed, and they are safe to squash.
 
      **What it does and does not capture.** Machine-local state (`.specify/.repair-loop/**`, `.specify/.circuit-breaker-state`, `.specify/telemetry.jsonl`, `.specify/workflows/runs/**`) is excluded by pathspec, and `.specify/.gitignore` carries a managed block for the same paths, because the CLI-provided file covers only `feature.json` and the extension overrides. `repair-loop-guard.sh` additionally writes its own `.gitignore` inside `.specify/.repair-loop/`, so that directory stays untracked even if the block is lost.
@@ -1112,6 +1118,25 @@ for the command to return. That is an engine problem, not a workflow one.
 > *and* the ceiling on wasted wall clock. At 1800s, two hangs cost an hour before
 > anyone could act; at 900s, half. `implement-auto` is a `command` step and has no
 > timeout — deliberately, because there the long window is real work.
+
+### Headless agent permissions (Antigravity / `agy`)
+
+A headless CLI cannot prompt for tool approval. When a tool needs the
+`unsandboxed` scope, the CLI auto-denies it and prints *"no output produced"*, so
+the agent returns `exit 0` having written nothing — which the implement guard then
+reports as a stall. The `agy` integration ships a switch for exactly this:
+
+```bash
+SPECKIT_AGY_ALLOW_ALL_TOOLS=1 specify workflow resume <run-id>
+```
+
+It appends `--dangerously-skip-permissions` to **every** `agy` dispatch of that
+process (implement *and* repair) and places it before `--print`, because `agy`
+consumes all trailing arguments as prompt text. `SPECKIT_INTEGRATION_AGY_EXTRA_ARGS`
+is the generic escape hatch for any other flag. Both are opt-in: the default argv
+is `agy --add-dir <root> --print <prompt>`. For least privilege, add an
+`unsandboxed(<target>)` allow-rule under `permissions.allow` in
+`~/.gemini/antigravity-cli/settings.json` instead.
 
 ## Greenfield & Brownfield Compatibility
 
