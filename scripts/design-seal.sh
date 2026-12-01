@@ -75,9 +75,19 @@ hash_stream() {
 
 # The path is hashed as well as the content, so renaming a screen is a change too.
 # `LC_ALL=C sort` keeps the order byte-stable across machines.
+#
+# `DESIGN_CRITIQUE.md` is EXCLUDED, and it is not a detail. The
+# `impeccable-critique` step writes that review into this very directory AFTER
+# `check-design-artifacts.sh` has sealed it, so hashing it made the seal change
+# seconds later, and the visual gate then refused every UI run with "the design
+# master changed after the design gate approved it" -- blaming the agent for a file
+# the workflow wrote itself. It is a review document, not the reference the visual
+# gate grades against. Verified on a real run: the recorded seal and the current
+# directory matched byte for byte once that one file was excluded.
 (
   cd "$DESIGNS_DIR" || exit 0
-  find . -type f -print 2>/dev/null | LC_ALL=C sort | while IFS= read -r file; do
+  find . -type f -print 2>/dev/null | grep -v '/DESIGN_CRITIQUE\.md$' \
+    | LC_ALL=C sort | while IFS= read -r file; do
     printf '%s\n' "$file"
     cat -- "$file" 2>/dev/null || true
     printf '\n'

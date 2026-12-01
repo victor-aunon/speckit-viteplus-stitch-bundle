@@ -74,6 +74,24 @@ describe('design-seal.sh', () => {
     expect(seal(designsDir())).not.toBe(renamed);
   });
 
+  it('ignores the critique report the workflow writes into the design directory', () => {
+    // `impeccable-critique` writes DESIGN_CRITIQUE.md into designs/ AFTER
+    // check-design-artifacts sealed it. Hashing that file made the seal change
+    // seconds later, and every UI run then failed the visual gate with "the design
+    // master changed after the design gate approved it" -- accusing the agent of
+    // tampering with a file the workflow had just written. Verified against a real
+    // run: excluding it reproduced the recorded seal byte for byte.
+    write('screen-a.html', '<main>A</main>\n');
+    const before = seal(tempDir);
+
+    write('DESIGN_CRITIQUE.md', '# Critique\n\nFindings…\n');
+    expect(seal(tempDir)).toBe(before);
+
+    // A real design change still moves it: the exclusion is narrow on purpose.
+    write('tokens.css', ':root { --color-primary: #000; }\n');
+    expect(seal(tempDir)).not.toBe(before);
+  });
+
   it('does not depend on file order in the directory', () => {
     // `LC_ALL=C sort` keeps the digest byte-stable across machines and file
     // systems that hand back directory entries in a different order.

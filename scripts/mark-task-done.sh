@@ -151,12 +151,36 @@ fi
 
 # Staleness: a green gate that predates the code proves nothing about the code.
 # `find -newer` compares mtimes, so the gate must be the last thing that ran.
+# Derived artifacts are not source edits, and one of them is load-bearing here:
+# the visual gate re-renders the golden screenshots under
+# `tests/design/__snapshots__/` on every run, and bootstrap lists that directory in
+# `.gitignore` precisely because it is build output. Counting it made the quality
+# evidence permanently stale for every UI feature that has a visual gate: the
+# visual gate always runs after the quality gate, so the PNGs are always newer, so
+# `mark-task-done.sh` always refused and no task could ever be marked -- a real run
+# finished with 3 of 55 tasks ticked for that reason alone. Ask git what it ignores
+# (that is the definition of derived here) and keep a literal list for the case
+# where this is not a work tree.
+is_derived_artifact() {
+  local candidate="$1"
+  case "$candidate" in
+    */node_modules/*|*/dist/*|*/build/*|*/coverage/*|*/test-results/*|*/playwright-report/*|*/__snapshots__/*)
+      return 0
+      ;;
+  esac
+  if command -v git >/dev/null 2>&1 && git rev-parse --is-inside-work-tree >/dev/null 2>&1; then
+    git check-ignore -q -- "$candidate" 2>/dev/null && return 0
+  fi
+  return 1
+}
+
 if [ -n "$SOURCE_ROOTS" ]; then
   IFS=',' read -r -a ROOTS <<< "$SOURCE_ROOTS"
   for root in "${ROOTS[@]}"; do
     [ -d "$root" ] || continue
     while IFS= read -r stale; do
       [ -n "$stale" ] || continue
+      is_derived_artifact "$stale" && continue
       STALE_FILES="${STALE_FILES:+$STALE_FILES$'\n'}$stale"
     done < <(find "$root" -type f -newer "$EVIDENCE_FILE" \
       -not -path '*/node_modules/*' -not -path '*/dist/*' -not -path '*/coverage/*' \
@@ -259,7 +283,8 @@ if [ "$QUIET" = false ]; then
         return;
       }
       for (const entry of report.results) {
-        console.log(`✓ [MARK TASK] ${entry.action === "already" ? "already checked" : "marked"} ${entry.id} (line ${entry.line})`);
+        const verb = entry.action === "already" ? "already checked" : report.dry_run ? "would mark" : "marked";
+        console.log(`✓ [MARK TASK] ${verb} ${entry.id} (line ${entry.line})`);
       }
     });
   '

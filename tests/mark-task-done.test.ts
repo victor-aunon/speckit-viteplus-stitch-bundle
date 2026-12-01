@@ -95,6 +95,37 @@ describe('mark-task-done.sh', () => {
     expect(readTasks()).toContain('- [ ] T001');
   });
 
+  it('ignores derived artifacts when judging staleness', () => {
+    // The visual gate re-renders golden screenshots under
+    // `tests/design/__snapshots__/` (git-ignored build output) on EVERY run, and it
+    // always runs after the quality gate. Counting those PNGs as "source edited
+    // after the gate" made the evidence permanently stale, `mark-task-done.sh`
+    // refused every single call, and a real run finished with 3 of 55 tasks ticked
+    // with all the code written. Git's ignore rules are the definition of derived
+    // here; the literal list covers a non-work-tree.
+    writeGate('passed', 600);
+    const snapshot = path.join(root, 'tests/design/__snapshots__/design-audit.spec.ts/s1.png');
+    fs.mkdirSync(path.dirname(snapshot), { recursive: true });
+    fs.writeFileSync(snapshot, 'PNG', 'utf8');
+    const newer = new Date(Date.now() + 5000);
+    fs.utimesSync(snapshot, newer, newer);
+
+    const result = mark('T001');
+    expect(result.stderr).not.toContain('STALE');
+    expect(result.status).toBe(0);
+    expect(readTasks()).toContain('- [x] T001');
+  });
+
+  it('says "would mark" in a dry run instead of claiming it wrote', () => {
+    // An agent reads this output. "marked T001" after a --dry-run is a lie that
+    // hides the fact that nothing was written.
+    writeGate('passed', 600);
+    const result = mark('T001', ['--dry-run']);
+    expect(result.status).toBe(0);
+    expect(result.stdout).toContain('would mark T001');
+    expect(readTasks()).toContain('- [ ] T001');
+  });
+
   it('marks the task when the gate is fresh', () => {
     writeGate('passed', 600);
     const sourceFile = path.join(root, 'src', 'a.ts');

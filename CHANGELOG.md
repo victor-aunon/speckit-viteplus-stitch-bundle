@@ -10,6 +10,31 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.7] - 2026-12-01
+
+### Fixed
+
+- **The design seal included a file the workflow writes after sealing it.** The
+  visual gate refused every UI run with *"the design master changed after the
+  design gate approved it"*, naming a hash difference, while the screens were
+  untouched. `design-seal.sh` hashed every file in `designs/`, including
+  `DESIGN_CRITIQUE.md` — written by `impeccable-critique` minutes after
+  `check-design-artifacts` seals. Measured on a real run: the recorded seal
+  `49ba9a6c…` and the directory matched **byte for byte** once that one file was
+  excluded, so the gate was accusing the agent of editing a file the workflow had
+  just created. The seal now excludes it; every other file still moves the hash.
+- **No task could ever be marked in a UI feature that has a visual gate.**
+  `mark-task-done.sh` treats any file under `src`, `tests`, … newer than
+  `quality-gate.json` as "source edited after the gate" and refuses. The visual
+  gate re-renders the golden screenshots under `tests/design/__snapshots__/` (git-
+  ignored build output, and it always runs after the quality gate), so the evidence
+  was permanently stale and the tool refused every call: a real run finished with
+  **3 of 55 tasks ticked with all the code written**. Derived artifacts are now
+  skipped — anything git ignores, plus the known report/snapshot directories — so
+  "stale" means an actual source edit again.
+- **`--dry-run` printed `marked T001`** without writing anything. An agent reads
+  that output; it now says `would mark`.
+
 ## [2.2.6] - 2026-12-01
 
 ### Fixed
