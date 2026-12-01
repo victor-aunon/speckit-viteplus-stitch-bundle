@@ -10,6 +10,90 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.3] - 2026-11-30
+
+### Fixed
+
+- **Bootstrap left its own protected files untracked, so the blast radius gate
+  blamed the agent for them.** `bootstrap-project-env.sh` materializes
+  `playwright.design.config.ts` and `tests/design/design-audit.spec.ts`, both
+  `PROTECTED_PATTERNS`. It only committed them when `.specify/` (or a gate
+  config) was dirty. In a repository whose first bootstrap had already committed
+  `.specify/`, the second one materialized the assets, found `.specify/` clean,
+  and committed nothing: the quality gate then failed at `blast_radius` with
+  "Modification to protected tooling/gate file detected", before it read a line
+  of application code, and neither editing nor deleting the files was legal.
+
+  The trigger is no longer a list of names. The script snapshots what is untracked
+  before it writes anything and commits, at the end, every file that became
+  untracked during the run: a file is committed because it was **created**, not
+  because somebody remembered to add it. That covers a template, a profile or a
+  framework nobody has written yet, and it is the reason `tests/bootstrap-tooling-invariant.test.ts`
+  can assert the outcome instead of the mechanism: it boots the real script twice
+  across react, vanilla, fullstack, api, undeclared-profile, Next, Nuxt, Astro,
+  Remix and SvelteKit, with `has_ui` both ways, and then runs the real
+  `check-blast-radius.sh --check-scope` — 13 cases, red without the fix and green
+  with it. `.gitignore` is excluded on purpose: it works while untracked and is
+  neither protected nor a gate input. Modified *tracked* tooling is still left
+  dirty, because that is tampering and the gate has to see it.
+
+- **The formatter graded prose and the package manifest, which the agent cannot
+  touch.** Two real runs (`react-vite`, and previously `api-service`) had
+  `gate_quality` red on exactly nine files — `AGENTS.md`, `README.md`,
+  `package.json` and four `specs/*.md` — with zero lines of code involved. The
+  workflow writes the prose, `npm pkg set`/the reconciler write the manifest, and
+  the repair prompt forbids file-tool edits to `package.json`, so the prescribed
+  `vp check --fix` was a shell command the dispatched agent did not have. All
+  three Vite config templates now ignore `*.md`, `**/*.md` and `package.json` in
+  both `lint.ignorePatterns` and `fmt.ignorePatterns`, and
+  `check-quality-gate.sh` covers projects still running an older config: when
+  **every** unformatted file is prose or the manifest, the gate formats them
+  itself and re-runs the check. One source file in the list keeps the normal,
+  agent-owned failure.
+
+- **`speckit.implement` could write nothing and still be recorded as
+  `completed`.** The engine reports success from the CLI's exit code, and a
+  headless CLI with no write or shell tools exits 0 having done nothing. A real
+  run reached the gates with 44 of 44 implementation tasks untouched, failed all
+  four of them for that single reason, and then spent 40 minutes in a repair
+  window that could not write either. New `implement_baseline` /
+  `implement_progress` steps bracket the auto-continue implement window with the
+  same `repair-loop-guard.sh` fingerprint the repair loop uses: pending tasks plus
+  an unchanged tree now fail immediately and name the capability cause (no write
+  tools, no shell, CLI not dispatching) instead of spending three repair windows
+  to learn it. `repair-loop-guard.sh` gained `--label` so the message blames the
+  implement agent, not the repair agent.
+
+- **A bundle with no JavaScript certified itself as "passed".** `react-vite`
+  shipped `dist/index.html` plus 2 KB of CSS and the gate reported
+  `passed`, which the run read as one solved gate while the application did not
+  exist. Evidence now records `metrics.js_assets` and `metrics.empty`, the console
+  says "this pass measures nothing", and when a declared entry
+  (`src/main.*`, `src/App.*`, `app/page.*`, `pages/index.*`) produced no JS asset
+  at all the gate fails: a build that drops the entry is broken, not small. A
+  project with no JS entry keeps passing as before.
+
+- **A formatting-only failure in SOURCE code was still a dead end.** With the
+  prose fix in place, `react-vite`'s gate went red on exactly four unformatted
+  source files (`StreakCalculator.ts`, `LocalStorageHabitRepository.ts`,
+  `HabitErrorBoundary.tsx`, `habits.css`) while everything else in that project was
+  green: 9 tests passed and the build compiled. The only remedy the evidence named
+  was `vp check --fix` — a shell command the dispatched agent does not have — and
+  the repair window spent 54 minutes writing nothing. `check-quality-gate.sh` now
+  treats **formatting as mechanical**: when the only finding is formatting (the
+  tool reports lint/type problems on their own line) it runs `vp fmt` on those
+  files and re-runs the check. `vp check --fix` is deliberately NOT used, because
+  it would also silence lint and type findings; a report that carries any lint,
+  type, complexity, test or build failure is still the agent's to fix, and a
+  protected path is still escalated instead of rewritten. The repair prompt says
+  it too: a file edit is a valid repair, a missing terminal is not a dead end, and
+  whitespace is not the work.
+
+- **The shipped `vite.config.ts` was not formatter-clean**, so the only path to a
+  green `code_quality` ran through the bootstrap's `vp fmt` repair step. The
+  template now writes `complexity` unquoted, which is what Oxfmt produces, and
+  `tests/extensions-hooks.test.ts` asserts the rule rather than its spelling.
+
 ## [2.2.2] - 2026-11-30
 
 ### Fixed
