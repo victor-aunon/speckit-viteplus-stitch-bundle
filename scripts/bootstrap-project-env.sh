@@ -128,6 +128,42 @@ if [ ! -f "$ROOT/package.json" ] && [ ! -d "$ROOT/.specify" ]; then
   echo "    Nothing will be bootstrapped. Run this from the project root or pass --root=<path>."
 fi
 
+# Paths this run created or rewrote.
+#
+# Step 4 commits EXACTLY these, so the list cannot drift: a new materialized file
+# is committed by construction, in every profile (react, vanilla, fullstack, api),
+# every framework (Vite, Next, Nuxt, Astro, Remix, SvelteKit) and both `has_ui`
+# values, without adding it to a second hand-maintained list that somebody will
+# forget. The bug this replaces was that list being a condition on `.specify`
+# instead of on the files themselves: nextjs-app materialized two `PROTECTED_PATTERNS`
+# and skipped the commit because `.specify/` was already clean, so the quality gate
+# failed at `blast_radius` before reading a line of code.
+TOUCHED_PATHS=()
+mark_touched() {
+  local path="$1"
+  [ -n "$path" ] || return 0
+  local existing
+  for existing in ${TOUCHED_PATHS[@]+"${TOUCHED_PATHS[@]}"}; do
+    [ "$existing" = "$path" ] && return 0
+  done
+  TOUCHED_PATHS+=("$path")
+}
+
+# What was untracked BEFORE this run wrote anything.
+#
+# Step 4 diffs this against the tree at the end, so a file created by this run is
+# committed because it was CREATED, not because somebody remembered to add its
+# name to a list. The 2.2.2 bug was exactly such a list: it was really a condition
+# on `.specify/` being dirty, so a second bootstrap that materialized two
+# `PROTECTED_PATTERNS` into an otherwise clean repository committed nothing and
+# the next gate failed at `blast_radius` with no legal repair. This snapshot
+# covers a template, a profile or a framework nobody has written yet.
+RUN_START_UNTRACKED=""
+if command -v git >/dev/null 2>&1 && [ -e "$ROOT/.git" ]; then
+  RUN_START_UNTRACKED="$(git -C "$ROOT" status --porcelain --untracked-files=all -- . 2>/dev/null \
+    | sed -n 's/^?? //p' || true)"
+fi
+
 # ------------------------------------------------------------------------------
 # 1. Git ownership + baseline commit
 # ------------------------------------------------------------------------------
@@ -215,10 +251,12 @@ if [ "$DO_TEMPLATES" = true ]; then
   if [ ! -f "$ROOT/AGENTS.md" ]; then
     if AGENTS_SRC="$(resolve_template "$AGENTS_TMPL")"; then
       cp "$AGENTS_SRC" "$ROOT/AGENTS.md"
+      mark_touched "AGENTS.md"
       echo "✓ Materialized AGENTS.md (${RESOLVED_PROFILE:-default} profile) from $(basename "$AGENTS_SRC")"
       ACTIONS=$((ACTIONS + 1))
     elif AGENTS_SRC="$(resolve_template "AGENTS.md")"; then
       cp "$AGENTS_SRC" "$ROOT/AGENTS.md"
+      mark_touched "AGENTS.md"
       echo "✓ Materialized AGENTS.md from $(basename "$AGENTS_SRC")"
       ACTIONS=$((ACTIONS + 1))
     fi
@@ -238,6 +276,7 @@ if [ "$DO_TEMPLATES" = true ]; then
       if [ ! -f "$ROOT/playwright.design.config.ts" ]; then
         if CONFIG_SRC="$(resolve_template "playwright.design.config.ts")"; then
           cp "$CONFIG_SRC" "$ROOT/playwright.design.config.ts"
+          mark_touched "playwright.design.config.ts"
           echo "✓ Materialized playwright.design.config.ts from $(basename "$CONFIG_SRC")"
           ACTIONS=$((ACTIONS + 1))
         else
@@ -249,6 +288,7 @@ if [ "$DO_TEMPLATES" = true ]; then
         if SPEC_SRC="$(resolve_template "design-audit.spec.ts")"; then
           mkdir -p "$ROOT/tests/design"
           cp "$SPEC_SRC" "$ROOT/tests/design/design-audit.spec.ts"
+          mark_touched "tests/design/design-audit.spec.ts"
           echo "✓ Materialized tests/design/design-audit.spec.ts from $(basename "$SPEC_SRC")"
           ACTIONS=$((ACTIONS + 1))
         else
@@ -363,6 +403,7 @@ if command -v vp >/dev/null 2>&1; then
     if [ -f "$ROOT/$gate_config" ]; then
       if ( cd "$ROOT" && vp fmt "$gate_config" >/dev/null 2>&1 ); then
         GATE_CONFIGS_FORMATTED="$GATE_CONFIGS_FORMATTED $gate_config"
+        mark_touched "$gate_config"
       fi
     fi
   done
@@ -396,16 +437,71 @@ if [ "$DO_GIT" = true ] && command -v git >/dev/null 2>&1 && [ -e "$ROOT/.git" ]
       ':(exclude).specify/workflows/runs'
       ':(exclude).specify/workflows/runs/**'
     )
-    # The formatted gate config counts too: if it changed and is left dirty, the
-    # next gate sees a modified protected file and the dead end is back.
-    if [ -d "$ROOT/.specify" ] \
-      && git -C "$ROOT" status --porcelain -- .specify vite.config.ts vitest.config.ts "${SPECIFY_STATE_EXCLUDES[@]}" 2>/dev/null | grep -q .; then
+    # Everything this script is allowed to write, in one place, used by the
+    # commit, by the trigger and by the post-commit verification below. It is a
+    # NET, not the mechanism: `TOUCHED_PATHS` decides what gets committed, so a
+    # template added later is covered the moment its write site calls
+    # `mark_touched`. This list only has to catch a write site that forgot to.
+    # `.gitignore` is deliberately absent: it is neither protected nor a gate
+    # input, and a `.gitignore` works while untracked, so a pending edit there
+    # changes no verdict. Including it would add a "baseline" commit and a false
+    # warning to every repository that simply gained the bundle's ignore entries.
+    BOOTSTRAP_OWNED_PATHS=(
+      "AGENTS.md"
+      "playwright.design.config.ts"
+      "tests/design"
+      "vite.config.ts"
+      "vitest.config.ts"
+    )
+
+    SHARED_TOOLING_DIRTY=false
+    if git -C "$ROOT" status --porcelain -- .specify vite.config.ts vitest.config.ts "${SPECIFY_STATE_EXCLUDES[@]}" 2>/dev/null | grep -q .; then
+      SHARED_TOOLING_DIRTY=true
+    fi
+
+    # An UNTRACKED protected file is the bundle's own output, not agent tampering,
+    # and leaving it behind fails `check-blast-radius.sh` on the next gate with no
+    # legal repair (editing and deleting are both violations). A MODIFIED tracked
+    # file stays dirty on purpose: that is tampering and the gate must see it.
+    UNTRACKED_MATERIALIZED=false
+    for owned in "${BOOTSTRAP_OWNED_PATHS[@]}"; do
+      if git -C "$ROOT" status --porcelain -- "$owned" 2>/dev/null | grep -q '^??'; then
+        UNTRACKED_MATERIALIZED=true
+      fi
+    done
+
+    # Files created by THIS run: untracked now, absent from the opening snapshot.
+    # No name list, so a future materialization is covered without an edit here.
+    # `.gitignore` and `.specify/**` are skipped: the first works while untracked
+    # and is not a gate input, and the second is committed on its own pathspec
+    # above (with the machine-local state excluded).
+    NEW_PATHS=()
+    while IFS= read -r created; do
+      [ -n "$created" ] || continue
+      case "$created" in
+        .gitignore|.specify/*) continue ;;
+      esac
+      if [ -n "$RUN_START_UNTRACKED" ] \
+        && printf '%s\n' "$RUN_START_UNTRACKED" | grep -Fxq -- "$created"; then
+        continue
+      fi
+      NEW_PATHS+=("$created")
+    done < <(git -C "$ROOT" status --porcelain --untracked-files=all -- . 2>/dev/null \
+      | sed -n 's/^?? //p' || true)
+
+    if [ "$SHARED_TOOLING_DIRTY" = true ] || [ "$UNTRACKED_MATERIALIZED" = true ] \
+      || [ "${#TOUCHED_PATHS[@]}" -gt 0 ] || [ "${#NEW_PATHS[@]}" -gt 0 ]; then
       git -C "$ROOT" add .specify "${SPECIFY_STATE_EXCLUDES[@]}" 2>/dev/null || true
-      for extra_tooling in ".gitignore" "AGENTS.md" "playwright.design.config.ts" "tests/design" \
-        "vite.config.ts" "vitest.config.ts"; do
-        if [ -e "$ROOT/$extra_tooling" ]; then
-          git -C "$ROOT" add "$extra_tooling" 2>/dev/null || true
+      for touched in ${TOUCHED_PATHS[@]+"${TOUCHED_PATHS[@]}"}; do
+        git -C "$ROOT" add -- "$touched" 2>/dev/null || true
+      done
+      for owned in .gitignore "${BOOTSTRAP_OWNED_PATHS[@]}"; do
+        if [ -e "$ROOT/$owned" ]; then
+          git -C "$ROOT" add -- "$owned" 2>/dev/null || true
         fi
+      done
+      for created in ${NEW_PATHS[@]+"${NEW_PATHS[@]}"}; do
+        git -C "$ROOT" add -- "$created" 2>/dev/null || true
       done
       if git -C "$ROOT" \
         -c user.name="spec-kit bootstrap" \
@@ -413,7 +509,29 @@ if [ "$DO_GIT" = true ] && command -v git >/dev/null 2>&1 && [ -e "$ROOT/.git" ]
         commit -q -m "chore: baseline specify tooling snapshot" 2>/dev/null; then
         echo "✓ Committed baseline specify tooling (diff-based gates now see a clean tooling baseline)"
         ACTIONS=$((ACTIONS + 1))
+      else
+        echo "⚠️  [BOOTSTRAP WARNING]: could not record the tooling baseline commit."
+        echo "    A dirty protected file makes the next gate report a blast-radius violation."
       fi
+    fi
+
+    # VERIFY THE INVARIANT, DO NOT TRUST THE STEPS ABOVE.
+    #
+    # The whole class of bug this replaced was a write site whose file never
+    # reached the baseline commit. Enumerating profiles or frameworks cannot
+    # prove it will not happen again; asking git is the only answer that scales to
+    # react, vanilla, fullstack, api, Next, Nuxt, Astro, Remix, SvelteKit and both
+    # `has_ui` values. Machine-local state is excluded, exactly as above.
+    LEFTOVER_TOOLING="$(git -C "$ROOT" status --porcelain --untracked-files=all \
+      -- "${BOOTSTRAP_OWNED_PATHS[@]}" \
+      ${TOUCHED_PATHS[@]+"${TOUCHED_PATHS[@]}"} \
+      ${NEW_PATHS[@]+"${NEW_PATHS[@]}"} \
+      "${SPECIFY_STATE_EXCLUDES[@]}" 2>/dev/null || true)"
+    if [ -n "$LEFTOVER_TOOLING" ]; then
+      echo "⚠️  [BOOTSTRAP WARNING]: bootstrap's own output is still uncommitted:"
+      printf '%s\n' "$LEFTOVER_TOOLING" | sed 's/^/   /'
+      echo "    The next gate may report these as protected-file modifications."
+      echo "    Commit them (or delete them) before running the workflow."
     fi
   fi
 fi

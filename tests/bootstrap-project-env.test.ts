@@ -304,6 +304,53 @@ describe('bootstrap-project-env.sh', () => {
     removeDir(binDir);
   });
 
+  it('commits materialized tooling even when .specify/ is already committed', () => {
+    // nextjs-app, verbatim: the first bootstrap committed `.specify/`, the second
+    // one materialized the Playwright assets, found `.specify/` clean, and skipped
+    // the commit entirely. `playwright.design.config.ts` and
+    // `tests/design/design-audit.spec.ts` were left untracked, so
+    // `check-blast-radius.sh` reported them as "Modification to protected
+    // tooling/gate file detected" and the quality gate failed at `blast_radius`
+    // before it read a single line of application code. Neither deleting the files
+    // nor editing them was legal, so no repair window could get past it.
+    git('init', '-q');
+    git('config', 'user.email', 'test@example.com');
+    git('config', 'user.name', 'Test');
+    fs.writeFileSync(path.join(tempDir, 'package.json'), '{"name":"fixture"}', 'utf8');
+    fs.mkdirSync(path.join(tempDir, '.specify/scripts/bash'), { recursive: true });
+    fs.writeFileSync(path.join(tempDir, '.specify/scripts/bash/gate.sh'), '#!/bin/bash\n', 'utf8');
+    git('add', '.');
+    git('commit', '-qm', 'initial commit');
+
+    // Later (a bundle refresh) the templates arrive and get materialized.
+    const templatesDir = path.join(tempDir, '.specify/templates');
+    const designsDir = path.join(tempDir, 'specs/001-ui/designs');
+    fs.mkdirSync(templatesDir, { recursive: true });
+    fs.mkdirSync(designsDir, { recursive: true });
+    fs.writeFileSync(
+      path.join(templatesDir, 'playwright.design.config.ts.tmpl'),
+      'export default {};\n',
+      'utf8'
+    );
+    fs.writeFileSync(
+      path.join(templatesDir, 'design-audit.spec.ts.tmpl'),
+      'export const audit = 1;\n',
+      'utf8'
+    );
+    fs.writeFileSync(path.join(designsDir, 'tokens.css'), ':root { --a: #000; }\n', 'utf8');
+
+    const output = runBash(scriptPath, [`--root=${tempDir}`, `--designs-dir=${designsDir}`]);
+
+    expect(output).toContain('Materialized playwright.design.config.ts');
+    expect(output).toContain('Committed baseline specify tooling');
+    // The point: no untracked PROTECTED file survives the bootstrap. The tree may
+    // still have the reconciler's own `package.json` edit and the design fixtures;
+    // those are neither protected nor a blast-radius violation.
+    expect(git('status', '--porcelain', '--', 'playwright.design.config.ts', 'tests/design').trim()).toBe('');
+    expect(git('ls-files')).toContain('playwright.design.config.ts');
+    expect(git('ls-files')).toContain('tests/design/design-audit.spec.ts');
+  });
+
   it('never commits machine-local repair state into the tooling baseline', () => {
     // The managed `.specify/.gitignore` only covers `feature.json` and the
     // extension overrides, so the repair loop's own bookkeeping reached the
