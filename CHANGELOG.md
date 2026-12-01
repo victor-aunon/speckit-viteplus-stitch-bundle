@@ -8,6 +8,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.10] - 2026-12-01
+
+### Changed
+
+- **The audit window is 25 minutes, not 15.** The agent CLI connects every
+  configured MCP server *before* the turn starts, and a server that never connects
+  costs ~3 minutes, twice: a real run measured **6 minutes of startup** before the
+  auditor could type anything. At 900 s that left 9 minutes for re-running five
+  gates and writing the verdict — a coin flip. `verify` and `verify_retry` are now
+  1500 s. The repair window stays at 900 s: that ceiling exists to bound a hang,
+  and it is the one the cost model depends on.
 ## [Unreleased]
 
 ### Documented

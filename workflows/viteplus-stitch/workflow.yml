@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: "viteplus-stitch"
   name: "Vite+ Stitch SDD Lifecycle"
-  version: "2.2.9"
+  version: "2.2.10"
   author: "victor-aunon"
   description: "Deterministic SDD workflow featuring Vite+, Google Stitch MCP, Impeccable UI craft lifecycle, phase-by-phase implementation checkpoints, and architectural, env-config & visual quality gates"
 
@@ -972,7 +972,12 @@ steps:
     type: prompt
     integration: "{{ inputs.integration }}"
     model: "{{ inputs.model }}"
-    timeout: 900
+    # 25 minutes, not 15: the agent CLI waits for every configured MCP server
+    # BEFORE the turn starts, and one that never connects costs ~3 minutes twice.
+    # A real run measured 6 minutes of startup; at 900 s the audit had 9 minutes
+    # left, which is a coin flip. The cost ceiling that matters is the repair
+    # window, and that one stays at 900.
+    timeout: 1500
     prompt: |
       ROLE: LEAD ADVERSARIAL QUALITY AUDITOR (INDEPENDENT QC INSPECTOR).
       You did NOT write this implementation, and you MUST NOT trust any prior
@@ -1045,7 +1050,7 @@ steps:
             type: prompt
             integration: "{{ inputs.integration }}"
             model: "{{ inputs.model }}"
-            timeout: 900
+            timeout: 1500
             prompt: |
               ROLE: LEAD ADVERSARIAL QUALITY AUDITOR (RE-AUDIT AFTER REPAIR).
               The previous audit REJECTED this feature. Read the previous
