@@ -10,6 +10,25 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.4] - 2026-12-01
+
+### Fixed
+
+- **The workflow could not start: `guardrails` inherited the engine's 300 s
+  default.** A fresh run died with `Prompt timed out after 300 seconds` before a
+  single step of the lifecycle ran. The agent CLI's own log names the cause: it
+  waits for every configured MCP server before the session starts
+  (`MCP: 1 server(s) still connecting after 3m0s: <server>`), so the model never
+  saw the prompt. Even on a healthy machine `guardrails` measured 207 s, which is
+  69 % of the default.
+
+  Every prompt step now declares its own timeout, sized against measured
+  durations: `guardrails` 900, `audit-spec` 900, `design-assets` 1800,
+  `impeccable-critique` 1800. The repair windows stay at 900 for cost control. A
+  schema test fails if any prompt step stops declaring a timeout, so the default
+  cannot come back silently, and the README says to read the CLI log first when a
+  prompt step times out with no output at all.
+
 ## [2.2.3] - 2026-11-30
 
 ### Fixed
