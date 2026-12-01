@@ -82,11 +82,22 @@ artifact + field, file + line). A scenario with no executable evidence is FAIL.
 
 ## 5. Accessibility and craft (UI features)
 
-Activate the `impeccable` skill and run the audit checklist: WCAG 2.1 AA contrast
-(computed, not eyeballed), keyboard navigation, `:focus-visible`, 44px touch
-targets, responsive behavior, and `prefers-reduced-motion`. Only audit surfaces
-that actually exist in the DOM; a missing interactive surface is a finding, not a
-pass.
+Run the accessibility checklist below. If your runtime already exposes the
+`impeccable` skill as a tool, use it; if you would have to READ it from outside the
+workspace (for example `~/.gemini/skills/…`), do not: a sandboxed headless CLI
+answers that read with an approval nobody can give, denies it, and cancels the
+whole turn — a real audit died that way and wrote no verdict. The checklist is
+self-contained:
+
+- WCAG 2.1 AA contrast, **computed, not eyeballed** (foreground/background pairs).
+- Keyboard navigation: every interactive control reachable in DOM order, no traps.
+- `:focus-visible` present and at least 2px.
+- 44px minimum touch targets.
+- Responsive behavior at 360px and 1440px.
+- `prefers-reduced-motion` respected for non-essential animation.
+
+Only audit surfaces that actually exist in the DOM; a missing interactive surface
+is a finding, not a pass.
 
 ## 5b. If you cannot execute commands
 

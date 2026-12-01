@@ -8,6 +8,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.11] - 2026-12-01
+
+### Fixed
+
+- **The audit read a skill from outside the workspace and died.** A run's auditor
+  called `read_file ~/.gemini/skills/impeccable/SKILL.md`. Under a managed account
+  the admin control pins `outside_workspace_file_access_policy: ALWAYS_ASK`, an
+  ask is a deny in print mode, and the denial cancels the whole turn: no verdict,
+  three windows wasted. `AUDITOR.md` no longer tells the agent to activate the
+  skill by reading it; the checklist is inline and self-contained, with an explicit
+  "do not read outside the workspace" note.
+
+- **`HTTP_PROXY` broke the visual gate's dev server.** `verify-stitch-design.sh`
+  failed with `net::ERR_CONNECTION_REFUSED at http://localhost:5173/` because the
+  environment exported `HTTP_PROXY` without `NO_PROXY`, so Playwright's `webServer`
+  readiness check got a 403 from the proxy. The gate now exports
+  `NO_PROXY=localhost,127.0.0.1` (preserving any existing entries) before invoking
+  Playwright. Diagnosed by the auditor itself, which reproduced it with
+  `DEBUG=pw:webserver`.
+
 ## [2.2.10] - 2026-12-01
 
 ### Changed

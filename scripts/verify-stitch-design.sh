@@ -504,6 +504,14 @@ if [ "$CALIBRATE" = true ]; then
   exit 0
 fi
 
+# localhost must never go through a proxy. A real run failed the gate with
+# `net::ERR_CONNECTION_REFUSED at http://localhost:5173/` because the environment
+# exported HTTP_PROXY (an agent harness) with no NO_PROXY, so Playwright's
+# `webServer` readiness check answered 403 from the proxy instead of reaching the
+# dev server. `npx playwright` inherits this.
+export NO_PROXY="localhost,127.0.0.1${NO_PROXY:+,$NO_PROXY}"
+export no_proxy="$NO_PROXY"
+
 echo "Executing visual fidelity tests with config '$CONFIG_FILE'..."
 PW_STATUS=0
 PW_LOG="$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/visual-gate.$$.log")"
