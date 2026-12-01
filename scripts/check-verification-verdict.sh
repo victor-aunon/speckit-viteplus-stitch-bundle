@@ -193,6 +193,16 @@ if [ -z "$VERDICT_FILE" ] || [ ! -f "$VERDICT_FILE" ]; then
   echo "   A prose report alone cannot pass or fail a workflow."
   echo "   Next step: run the verification step so it writes that file, or write it"
   echo "   yourself from the audit result, then resume: specify workflow resume"
+  echo ""
+  echo "   MOST LIKELY CAUSE: the auditor could not run anything. Three real runs"
+  echo "   produced 382 s, 390 s and 411 s of agent time and not a single file, because"
+  echo "   the CLI soft-denied the Bash tool and cancelled the invocation:"
+  echo "     Print mode: soft-denying tool confirmation \"Bash\" -> CancelCascadeInvocation"
+  echo "   The Antigravity CLI (agy) does that even with --dangerously-skip-permissions."
+  echo "   An auditor whose protocol is 're-execute the commands' cannot work there."
+  echo "   Re-dispatch it through an integration that can execute shell, e.g.:"
+  echo "     specify workflow resume <run-id> -i integration=codex"
+  echo "   (codex exec and pi -p were both verified to run shell non-interactively)"
   fail_gate "missing" "missing_verdict_file"
 fi
 

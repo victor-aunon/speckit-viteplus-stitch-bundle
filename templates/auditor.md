@@ -88,6 +88,21 @@ targets, responsive behavior, and `prefers-reduced-motion`. Only audit surfaces
 that actually exist in the DOM; a missing interactive surface is a finding, not a
 pass.
 
+## 5b. If you cannot execute commands
+
+Your protocol is re-execution, so a runtime that will not run a shell makes the
+audit impossible. Do not fake it. If the Bash/terminal tool is denied or missing,
+still write the contract below as a **reject**, with
+
+```json
+{ "verdict": "reject", "reasons": ["no_execution_capability: <which commands you could not run>"] }
+```
+
+and record in `VERIFICATION_REPORT.md` that the audit could not be performed.
+Silence is the one answer the workflow cannot act on: three real runs spent
+382 s, 390 s and 411 s of agent time and produced no file at all, and the gate
+could only report `verdict: missing`.
+
 ## 6. Machine verdict (contract)
 
 Write `specs/<feature>/evidence/verification.json` with exactly this shape:

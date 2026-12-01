@@ -10,6 +10,32 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.9] - 2026-12-01
+
+### Fixed
+
+- **The final audit could silently produce nothing.** A run passed all five gates
+  (quality 28 tests, contracts, visual 3/3, bundle, tasks 55/55), reached `verify`,
+  and then failed with `verdict: missing`. Three agent windows — 382 s, 390 s and
+  411 s — wrote not a single file, because the CLI soft-denied the **Bash** tool and
+  cancelled the invocation:
+
+  ```
+  Print mode: soft-denying tool confirmation "Bash" at step 21
+  CancelCascadeInvocation requested
+  ```
+
+  `--dangerously-skip-permissions` was set and does not cover it, the same way it
+  does not cover `McpTool`. An auditor whose protocol is "re-execute the commands"
+  cannot work on a runtime that refuses to run one, and nothing said so.
+
+  `check-verification-verdict.sh` now prints that cause when the verdict is missing,
+  and names the remedy (re-dispatch through an integration that can execute shell:
+  `codex exec` and `pi -p` were both verified to run shell non-interactively in the
+  project). `AUDITOR.md` gains rule 5b: if the terminal is denied, write the verdict
+  as a **reject** with `no_execution_capability` and the commands you could not run
+  — a legible failure instead of an empty file.
+
 ## [2.2.8] - 2026-12-01
 
 ### Fixed
