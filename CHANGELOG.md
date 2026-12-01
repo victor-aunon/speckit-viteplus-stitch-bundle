@@ -8,6 +8,24 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.18] - 2026-12-01
+
+### Added
+
+- **The repair prompt now says the design master is the reference.** It had rules
+  for ghost selectors, missing Playwright assets, missing design artifacts and
+  unchecked tasks, but nothing about a *visual mismatch*: a repair window could read
+  the gate's error, never open `designs/<screen-id>.html`, and ship a different
+  design. A real run did exactly that — different eyebrow, headline copy, toggle,
+  card surfaces, badges and CTA styles — and the only thing that caught it was the
+  pixel comparison, which the old `warn` default then tolerated.
+
+  The new rule is explicit: `specs/<feature>/designs/<screen-id>.html` IS the
+  reference, the golden is rendered from it, port its structure/copy/surfaces/
+  typography/spacing/states into the components (the same visible words, not a
+  paraphrase), read `test-results/**/error-context.md` and the expected/actual/diff
+  PNGs, and never edit `designs/**` or `routes-manifest.json`.
+
 ## [2.2.17] - 2026-12-01
 
 ### Fixed

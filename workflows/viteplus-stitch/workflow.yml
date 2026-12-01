@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: "viteplus-stitch"
   name: "Vite+ Stitch SDD Lifecycle"
-  version: "2.2.17"
+  version: "2.2.18"
   author: "victor-aunon"
   description: "Deterministic SDD workflow featuring Vite+, Google Stitch MCP, Impeccable UI craft lifecycle, phase-by-phase implementation checkpoints, and architectural, env-config & visual quality gates"
 
@@ -832,6 +832,20 @@ steps:
                 materialized `playwright.design.config.ts` and
                 `tests/design/design-audit.spec.ts` when designs exist. Verify them
                 instead of deleting the visual gate.
+              - VISUAL MISMATCH (UI features): `specs/<feature>/designs/<screen-id>.html`
+                IS the reference, not a suggestion. The golden screenshot is rendered
+                from that HTML by `render-design-goldens.mjs` on every run, so a pixel
+                or size difference means the app differs from that HTML -- not that the
+                golden is wrong. Read the master's HTML (it is text; never read the
+                `.png` goldens) and port its structure, copy, surfaces, typography,
+                spacing and interactive states into the components. The same visible
+                words, not a paraphrase: a different headline is a mismatch even when
+                the layout is identical. `test-results/**/error-context.md` and the
+                `expected/actual/diff` PNGs name the selector and both sizes; a size
+                delta means content is missing or extra, so find the section.
+                NEVER edit `designs/**` (it is sealed and the gate will refuse) or
+                `routes-manifest.json` (human-owned): if the master is genuinely wrong,
+                stop and ask instead of moving the reference.
               - MISSING DESIGN ARTIFACTS (UI features): when
                 `specs/<active-feature>/designs/` lacks screen HTML, `tokens.css`,
                 `routes-manifest.json` or its fixtures, GENERATE them. Local

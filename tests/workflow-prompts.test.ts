@@ -86,6 +86,30 @@ describe('workflow templates', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('tells the repair agent that the design master is the reference', () => {
+    // Without this, a repair window gets the gate's error and has no rule that says
+    // "designs/<screen>.html is what you must match". A real run produced a
+    // different design -- different headline, eyebrow, card surfaces, CTA styles --
+    // and nothing in the prompt framed that as a mismatch.
+    const wf = yaml.parse(fs.readFileSync(workflowPath, 'utf8'));
+    const findById = (steps: any[], id: string): any => {
+      for (const step of steps ?? []) {
+        if (step.id === id) return step;
+        for (const branch of ['then', 'else', 'steps']) {
+          const found = findById(step[branch], id);
+          if (found) return found;
+        }
+      }
+      return undefined;
+    };
+    const prompt: string = findById(wf.steps, 'repair_agent').prompt;
+    expect(prompt).toContain('VISUAL MISMATCH');
+    expect(prompt).toContain('IS the reference, not a suggestion');
+    expect(prompt).toContain('render-design-goldens.mjs');
+    expect(prompt).toContain('error-context.md');
+    expect(prompt).toContain('NEVER edit `designs/**`');
+  });
+
   it('writes the design wireframes before the first MCP call', () => {
     // A real run lost the whole design window this way: the agent called a Stitch
     // MCP tool, the CLI SOFT-DENIED the tool confirmation and cancelled the
