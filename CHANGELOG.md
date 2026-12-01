@@ -10,6 +10,26 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.5] - 2026-12-01
+
+### Fixed
+
+- **A denied MCP tool ended the design window with zero artifacts.** In a real
+  run `design-assets` produced nothing and reported only
+  `jetski: no output produced — a tool required the "mcp" permission ... auto-denied`,
+  while `--dangerously-skip-permissions` was demonstrably active and the CLI log
+  showed the real cause: `OAuth setup failed for stitch: OAuth client ID required`.
+  No `permissions.allow` rule can fix a server that cannot authenticate, and the
+  step's own documented fallback ("If Stitch is unreachable ... fall back to local
+  wireframe HTML") was not taken.
+
+  The prompt now states that an unavailable or denied MCP tool is **not** a stop
+  condition: it must take the wireframe path and still produce the screens,
+  `tokens.css`, the manifest and the fixtures, because a window that ends with
+  zero files is a failed window whatever the tooling did. `design_artifacts`
+  names the remedy in its failure output (`-i enable_stitch=false`) instead of a
+  generic "generate them".
+
 ## [2.2.4] - 2026-12-01
 
 ### Fixed

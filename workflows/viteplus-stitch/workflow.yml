@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: "viteplus-stitch"
   name: "Vite+ Stitch SDD Lifecycle"
-  version: "2.2.4"
+  version: "2.2.5"
   author: "victor-aunon"
   description: "Deterministic SDD workflow featuring Vite+, Google Stitch MCP, Impeccable UI craft lifecycle, phase-by-phase implementation checkpoints, and architectural, env-config & visual quality gates"
 
@@ -371,6 +371,15 @@ steps:
           screens, `tokens.css`, and `routes-manifest.json`. The contracts gate and
           the visual gate run with `--require-ui` and hard-fail without them.
 
+          AN UNAVAILABLE MCP TOOL IS NOT A STOP CONDITION. A real run returned
+          nothing because a Stitch tool call was auto-denied in headless mode (the
+          server also failed OAuth: "OAuth client ID required"). If any Stitch call
+          is denied, refuses to authenticate, or the server never connects, do NOT
+          stop and do NOT finish without artifacts: take the local wireframe path
+          for every required screen, then complete the remaining steps (tokens,
+          manifest, fixtures, wiring) exactly as written below. A window that ends
+          with zero files is a failed window, whatever the tooling did.
+
           EXECUTION PROTOCOL:
           {{ steps.design_protocol.output.stdout }}
 
@@ -399,7 +408,12 @@ steps:
           bash .specify/scripts/bash/check-design-artifacts.sh || {
             err=$?
             echo "" >/dev/tty 2>/dev/null || true
-            echo "❌ [DESIGN GATE] Design artifacts are incomplete. Generate them, then resume the run." >/dev/tty 2>/dev/null || true
+            echo "❌ [DESIGN GATE] Design artifacts are incomplete." >/dev/tty 2>/dev/null || true
+            echo "   The design window produced no usable screens. If the agent could not use" >/dev/tty 2>/dev/null || true
+            echo "   Stitch MCP (OAuth, permissions, or the server never connecting), the tool is" >/dev/tty 2>/dev/null || true
+            echo "   the problem, not the feature: rewind to this step and resume with" >/dev/tty 2>/dev/null || true
+            echo "     -i enable_stitch=false" >/dev/tty 2>/dev/null || true
+            echo "   so the local wireframe path generates the screens. Do not hand-write evidence." >/dev/tty 2>/dev/null || true
             exit $err
           }
 
