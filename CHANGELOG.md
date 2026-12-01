@@ -55,6 +55,10 @@ one-file change plus this changelog.
   and `--feature-dir`, and ships in the installer. `tests/reopen-repair.test.ts`
   pins both refusals and all three effects.
 
+  It detects the top-level indentation instead of assuming two spaces: the engine
+  re-serialises the run's `workflow.yml`, and a real snapshot had the top-level
+  steps at column 0, which made the first version refuse a valid run.
+
 ## [2.2.14] - 2026-12-01
 
 ### Fixed

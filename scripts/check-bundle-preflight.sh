@@ -73,6 +73,7 @@ REQUIRED_SCRIPTS=(
   mark-task-done.sh
   reconcile-task-ledger.sh
   repair-loop-guard.sh
+  reopen-repair.sh
   design-seal.sh
   watch-run.sh
   verify-stitch-design.sh

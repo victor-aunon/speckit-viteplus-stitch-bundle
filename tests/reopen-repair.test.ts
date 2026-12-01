@@ -153,6 +153,22 @@ describe('reopen-repair.sh', () => {
     expect(fs.readdirSync(path.join(dir, '.specify/workflows/runs/r1')).some((f) => f.startsWith('state.json.bak-'))).toBe(true);
   });
 
+  it('finds the step in the engine-re-serialised snapshot (no indentation)', () => {
+    // The run copy is written by the engine, not by us: a real one had top-level
+    // steps at column 0 while the bundle source indents them by two spaces. Hardcoding
+    // the indent made the script refuse a valid run.
+    const compact = WORKFLOW.split('\n')
+      .map((line) => (line.startsWith('  - id: ') ? line.slice(2) : line))
+      .join('\n');
+    fs.writeFileSync(path.join(dir, '.specify/workflows/runs/r1/workflow.yml'), compact, 'utf8');
+    writeState('completed', 30, 'gate_verdict_final');
+    writeEvidence('stitch-design', 'failed');
+
+    const { status, out } = run(['--dry-run']);
+    expect(status).toBe(0);
+    expect(out).toContain('rewind to: [3] repair_gates');
+  });
+
   it('changes nothing on --dry-run', () => {
     writeState('completed', 30, 'gate_verdict_final');
     writeEvidence('stitch-design', 'failed');

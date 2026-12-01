@@ -140,14 +140,34 @@ echo "  red gates:"
 printf '    - %s\n' "${RED_GATES[@]}"
 
 # --- 3. Where to rewind --------------------------------------------------------
-# Top-level steps are the only ones indented by exactly two spaces, so this counts
-# the top-level list without needing a YAML parser at runtime.
+# The top-level list is whatever indentation the FIRST `- id:` after `steps:` uses.
+# It is not always two spaces: the engine re-serialises the run's workflow copy, and
+# a real snapshot had top-level steps at column 0 while the bundle source indents
+# them. Hardcoding the indent made this script refuse a perfectly valid run.
+TOP_INDENT=""
+seen_steps=false
+while IFS= read -r line; do
+  case "$line" in
+    "steps:"*) seen_steps=true; continue ;;
+  esac
+  if [ "$seen_steps" = true ]; then
+    case "$line" in
+      *"- id: "*) TOP_INDENT="${line%%- id: *}"; break ;;
+    esac
+  fi
+done < "$WORKFLOW_FILE"
+
+if [ -z "$TOP_INDENT" ] && [ "${line:-}" != "- id: "* ]; then
+  # No `steps:` marker and no indented entry: assume column 0 as a last resort.
+  TOP_INDENT=""
+fi
+
 TARGET_INDEX=-1
 idx=0
 while IFS= read -r line; do
   case "$line" in
-    "  - id: "*)
-      step_id="${line#  - id: }"
+    "${TOP_INDENT}- id: "*)
+      step_id="${line#"${TOP_INDENT}"- id: }"
       if [ "$step_id" = "$TARGET_STEP" ]; then
         TARGET_INDEX=$idx
         break
