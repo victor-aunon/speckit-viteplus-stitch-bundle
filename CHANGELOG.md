@@ -10,6 +10,18 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+### Documented
+
+- **`--dangerously-skip-permissions` is overridden by admin controls on managed
+  accounts.** A run showed `Enforcing ToolPermission = proceed-in-sandbox (admin
+  policy … current: always-proceed)`: the preset is pinned regardless of the flag,
+  so any command that must leave the terminal sandbox becomes an *Ask*, and in
+  print mode an Ask is a deny that cancels the turn (`soft-denying tool
+  confirmation "Bash"`). Three audit windows (382 s, 390 s, 411 s) produced
+  nothing that way. `SPECKIT_AGY_ALLOW_ALL_TOOLS=1` cannot help; a
+  `command(...)`/`command(*)` allow rule does, because allow/deny/ask are layered
+  on top of the preset. README documents it next to the agy permission section.
+
 ## [2.2.9] - 2026-12-01
 
 ### Fixed

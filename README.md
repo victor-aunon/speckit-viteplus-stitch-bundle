@@ -1134,6 +1134,20 @@ It appends `--dangerously-skip-permissions` to **every** `agy` dispatch of that
 process (implement *and* repair) and places it before `--print`, because `agy`
 consumes all trailing arguments as prompt text.
 
+**On a managed (enterprise) account, `--dangerously-skip-permissions` is not
+enough — admin controls override it.** `agy` logs
+`applyAdminControlsOverridesLocked: Enforcing ToolPermission = proceed-in-sandbox
+(admin policy … current: always-proceed)`, so the preset is pinned to
+`proceed-in-sandbox` no matter what the flag says. Under it, a command runs
+without prompting only while it stays inside the terminal sandbox; anything that
+needs to leave it (a gate that spawns `node`/`npx`/`playwright`, network) turns
+into an *Ask*, and in print mode an Ask is a deny that cancels the whole turn.
+The flag cannot fix that; an allow rule can, because allow/deny/ask are layered on
+top of the preset. `command(*)` (or the narrower `command(bash)`,
+`command(npx)`, `command(node)`) in `permissions.allow` is what makes headless
+agent steps able to run the gates. `mcp(server/tool)` is the same mechanism for
+Stitch.
+
 **If a prompt step times out with no output at all, read the CLI's own log before
 suspecting the model.** The agent CLI waits for every configured MCP server before
 the session starts, so one server that never connects burns the whole window: a
