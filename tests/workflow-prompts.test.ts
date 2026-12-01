@@ -86,6 +86,38 @@ describe('workflow templates', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('writes the design wireframes before the first MCP call', () => {
+    // A real run lost the whole design window this way: the agent called a Stitch
+    // MCP tool, the CLI SOFT-DENIED the tool confirmation and cancelled the
+    // invocation (`soft-denying tool confirmation "McpTool" ... approved=false` ->
+    // `CancelCascadeInvocation`), so the turn ended with no output. Instructing the
+    // agent to "fall back if Stitch is unreachable" cannot help: the model never
+    // speaks again. The artifacts therefore have to exist BEFORE the MCP step, not
+    // after a decision the runtime may never let it make.
+    const wf = yaml.parse(fs.readFileSync(workflowPath, 'utf8'));
+
+    const findById = (steps: any[], id: string): any => {
+      for (const step of steps ?? []) {
+        if (step.id === id) return step;
+        for (const branch of ['then', 'else', 'steps']) {
+          const found = findById(step[branch], id);
+          if (found) return found;
+        }
+      }
+      return undefined;
+    };
+
+    const prompt: string = findById(wf.steps, 'design-assets').prompt;
+    const wireframeAt = prompt.indexOf('WRITE THE LOCAL WIREFRAMES FIRST');
+    const mcpAt = prompt.indexOf('{{ steps.design_sourcing.output.stdout }}');
+
+    expect(wireframeAt).toBeGreaterThan(-1);
+    expect(mcpAt).toBeGreaterThan(-1);
+    expect(wireframeAt).toBeLessThan(mcpAt);
+    // And the upgrade is explicitly optional, so a denial keeps the wireframes.
+    expect(prompt).toContain('MCP is an UPGRADE');
+  });
+
   it('interpolates the scope flag instead of inlining a conditional', () => {
     // The one flag every gate and every slash command shares. Computing it once
     // is also why the six gate `run:` bodies and the four `args` cannot drift.

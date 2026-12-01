@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: "viteplus-stitch"
   name: "Vite+ Stitch SDD Lifecycle"
-  version: "2.2.5"
+  version: "2.2.6"
   author: "victor-aunon"
   description: "Deterministic SDD workflow featuring Vite+, Google Stitch MCP, Impeccable UI craft lifecycle, phase-by-phase implementation checkpoints, and architectural, env-config & visual quality gates"
 
@@ -371,14 +371,14 @@ steps:
           screens, `tokens.css`, and `routes-manifest.json`. The contracts gate and
           the visual gate run with `--require-ui` and hard-fail without them.
 
-          AN UNAVAILABLE MCP TOOL IS NOT A STOP CONDITION. A real run returned
-          nothing because a Stitch tool call was auto-denied in headless mode (the
-          server also failed OAuth: "OAuth client ID required"). If any Stitch call
-          is denied, refuses to authenticate, or the server never connects, do NOT
-          stop and do NOT finish without artifacts: take the local wireframe path
-          for every required screen, then complete the remaining steps (tokens,
-          manifest, fixtures, wiring) exactly as written below. A window that ends
-          with zero files is a failed window, whatever the tooling did.
+          ARTIFACTS FIRST, MCP SECOND. A real run returned nothing because the CLI
+          SOFT-DENIED the first McpTool call and cancelled the whole invocation in
+          print mode (`soft-denying tool confirmation "McpTool" ... approved=false`
+          -> `CancelCascadeInvocation`): the turn ends with no output and no chance
+          to recover, whatever the prompt said about falling back. So the fallback
+          cannot be a decision you make later -- it has to exist BEFORE any MCP call.
+          A window that ends with zero files is a failed window, whatever the
+          tooling did.
 
           EXECUTION PROTOCOL:
           {{ steps.design_protocol.output.stdout }}
@@ -387,6 +387,20 @@ steps:
           0. Idempotency Check: inspect `specs/<feature>/designs/`. If the HTML screens, `tokens.css`, and `routes-manifest.json` already exist, verify their completeness, ensure fixtures exist, and output the summary table immediately without regenerating.
           1. Inspect `specs/<feature>/spec.md` and `plan.md` to identify the core user journeys and all required screens/views.
           2. Locate or create `specs/<feature>/designs/` and `specs/<feature>/designs/fixtures/`.
+          2b. WRITE THE LOCAL WIREFRAMES FIRST -- before any MCP tool call, even when
+              Stitch is enabled. For every screen identified in step 1, write a
+              self-contained `specs/<feature>/designs/<screen-id>.html` (inline
+              `<style>` on the design tokens, real content from the spec, 360px and
+              1440px widths, `:focus-visible`, semantic landmarks, `aria-label` on
+              interactive controls, no `.png`). Then complete steps 4 and 5 (tokens,
+              manifest, fixtures) and wire the tokens into the app stylesheet.
+              Commit those files to disk NOW: they are the deliverable, and they
+              survive a turn that dies mid-MCP.
+          2c. MCP is an UPGRADE from here, never a prerequisite. Only after 2b is on
+              disk, continue with step 3. If a Stitch tool call is denied, the server
+              refuses to authenticate, or the server never connects, keep the 2b
+              wireframes, do NOT retry MCP, and go straight to step 6. If Stitch
+              succeeds, replace the corresponding wireframe with the generated HTML.
           3. SOURCING SCREENS:
           {{ steps.design_sourcing.output.stdout }}
           4. Create the canonical design tokens at `specs/<feature>/designs/tokens.css`:

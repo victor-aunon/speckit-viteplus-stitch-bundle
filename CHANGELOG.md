@@ -10,6 +10,37 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.6] - 2026-12-01
+
+### Fixed
+
+- **The design fallback was a soft guarantee; a denied MCP call kills the turn.**
+  2.2.5 told the agent to fall back to wireframes when Stitch is unavailable. That
+  cannot work on this class of CLI. From the run's own log:
+
+  ```
+  12:10:28.542  Print mode: soft-denying tool confirmation "McpTool" at step 26
+  12:10:28.543  Tool confirmation ... (approved=false)
+  12:10:28.543  CancelCascadeInvocation requested
+  12:10:28.564  Stopping conversation stream
+  ```
+
+  The first McpTool call is soft-denied, the invocation is cancelled, and the turn
+  ends with no output. `--dangerously-skip-permissions` was active
+  (`auto-approving all tool permissions`) and does not cover this path — MCP tool
+  confirmations go through `tool_confirmation_manager`. The model never gets to
+  decide anything, so no prompt wording can rescue the window.
+
+  `design-assets` now writes the deliverable **before** the MCP step: step 2b
+  writes one self-contained wireframe HTML per screen plus `tokens.css`, the
+  manifest and the fixtures, straight to disk. Step 2c makes MCP an upgrade from
+  there: if a Stitch call is denied or the server cannot authenticate, the
+  wireframes stay, MCP is not retried, and the run continues. Stitch-enabled runs
+  still get their screens replaced when Stitch works.
+
+  A prompt test pins the ordering, so the wireframe write cannot slide back below
+  the first MCP call.
+
 ## [2.2.5] - 2026-12-01
 
 ### Fixed
