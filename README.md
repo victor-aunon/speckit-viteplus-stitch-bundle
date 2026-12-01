@@ -1132,7 +1132,16 @@ SPECKIT_AGY_ALLOW_ALL_TOOLS=1 specify workflow resume <run-id>
 
 It appends `--dangerously-skip-permissions` to **every** `agy` dispatch of that
 process (implement *and* repair) and places it before `--print`, because `agy`
-consumes all trailing arguments as prompt text. `SPECKIT_INTEGRATION_AGY_EXTRA_ARGS`
+consumes all trailing arguments as prompt text.
+
+**If a prompt step times out with no output at all, read the CLI's own log before
+suspecting the model.** The agent CLI waits for every configured MCP server before
+the session starts, so one server that never connects burns the whole window: a
+real run logged `MCP: 1 server(s) still connecting after 3m0s: <server>` and Spec
+Kit killed `guardrails` at its timeout without ever reaching the model. Remove or
+fix the dead server (or raise that step's `timeout`); every prompt step in this
+workflow declares its own, because the engine default is 300 s and a healthy
+`guardrails` already takes ~207 s here. `SPECKIT_INTEGRATION_AGY_EXTRA_ARGS`
 is the generic escape hatch for any other flag. Both are opt-in: the default argv
 is `agy --add-dir <root> --print <prompt>`. For least privilege, add an
 `unsandboxed(<target>)` allow-rule under `permissions.allow` in

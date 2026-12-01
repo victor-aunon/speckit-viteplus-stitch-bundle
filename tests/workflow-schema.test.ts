@@ -426,6 +426,35 @@ describe('Workflow YAML Schema Validation', () => {
     }
   });
 
+  it('gives every prompt step an explicit timeout, because the engine default is 300s', () => {
+    // A prompt step that does not declare `timeout` inherits 300 s from the engine
+    // (`workflows/step/prompt/__init__.py`). A real run died there: `guardrails`
+    // measured 207 s on a healthy machine, and on the failing one the agent CLI
+    // spent the window waiting for an MCP server ("1 server(s) still connecting
+    // after 3m0s") before the model ever saw the prompt, so the run never started.
+    // The default is a trap, not a budget: every prompt step states its own.
+    const wf = yaml.parse(
+      fs.readFileSync(path.resolve(__dirname, '../workflows/viteplus-stitch/workflow.yml'), 'utf8')
+    );
+
+    const promptSteps: any[] = [];
+    const walk = (steps: any[]): void => {
+      for (const step of steps ?? []) {
+        if (step.type === 'prompt') promptSteps.push(step);
+        for (const branch of ['then', 'else', 'steps']) {
+          if (Array.isArray(step[branch])) walk(step[branch]);
+        }
+      }
+    };
+    walk(wf.steps);
+
+    expect(promptSteps.length).toBeGreaterThan(4);
+    for (const step of promptSteps) {
+      expect(typeof step.timeout, `${step.id} must declare timeout`).toBe('number');
+      expect(step.timeout, `${step.id} timeout`).toBeGreaterThanOrEqual(600);
+    }
+  });
+
   it('should pause after every implementation phase by default and allow --auto-continue', () => {
     const wfPath = path.resolve(__dirname, '../workflows/viteplus-stitch/workflow.yml');
     const wf = yaml.parse(fs.readFileSync(wfPath, 'utf8'));

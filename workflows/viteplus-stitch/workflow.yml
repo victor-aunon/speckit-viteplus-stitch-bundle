@@ -122,6 +122,10 @@ steps:
       esac
   - id: guardrails
     type: prompt
+    # Measured 207 s with a healthy agent. The engine default is 300 s, which
+    # leaves no headroom, and an MCP server that never connects blocks the
+    # session before the model even sees this prompt.
+    timeout: 900
     integration: "{{ inputs.integration }}"
     model: "{{ inputs.model }}"
     prompt: |
@@ -216,7 +220,7 @@ steps:
     type: prompt
     integration: "{{ inputs.integration }}"
     model: "{{ inputs.model }}"
-    timeout: 600
+    timeout: 900
     prompt: |
       ROLE: LEAD REQUIREMENTS & DOMAIN ARCHITECT.
       Perform an automated Spec Quality & Completeness Audit on the specification (whether generated in this workflow or pre-existing from a prior specify/clarify session):
@@ -360,7 +364,7 @@ steps:
         type: prompt
         integration: "{{ inputs.integration }}"
         model: "{{ inputs.model }}"
-        timeout: 900
+        timeout: 1800
         prompt: |
           ROLE: UI SYSTEMS DESIGN ENGINEER{{ steps.design_role.output.stdout }}.
           Produce the canonical design artifacts every UI feature needs:
@@ -407,7 +411,7 @@ steps:
         type: prompt
         integration: "{{ inputs.integration }}"
         model: "{{ inputs.model }}"
-        timeout: 600
+        timeout: 1800
         prompt: |
           ROLE: HEURISTIC UX & ACCESSIBILITY (A11Y) AUDITOR.
           This feature includes UI components.
