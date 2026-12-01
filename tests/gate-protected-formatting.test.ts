@@ -63,6 +63,34 @@ describe('protected tooling vs the formatter', () => {
     }
   });
 
+  it('ignores prose and the package manifest, which the agent may not edit', () => {
+    // `specs/*.md` and `AGENTS.md` are written by the workflow; `package.json` is
+    // written by `npm pkg set` and the reconciler, and the repair prompt forbids
+    // file-tool edits to it. Grading their formatting asks a scoped agent for an
+    // edit it is not allowed to make (react-vite: nine prose/JSON files, zero
+    // lines of code).
+    const mustBeIgnored = ['*.md', '**/*.md', 'package.json'];
+
+    for (const template of [
+      'templates/vite.config.ts.tmpl',
+      'templates/vite.config.vanilla.ts.tmpl',
+      'templates/vite.config.agnostic.ts.tmpl',
+    ]) {
+      const source = read(template);
+      for (const ignored of mustBeIgnored) {
+        expect(source, `${template} must ignore ${ignored}`).toContain(`'${ignored}'`);
+      }
+    }
+
+    // Already-installed projects keep their own `vite.config.ts`, so the gate has
+    // to be able to resolve the same case without a reinstall.
+    expect(qualityGate).toContain('unformatted_docs_only');
+    // The message is composed from `AUTO_FORMAT_REASON`, so assert the two halves.
+    expect(qualityGate).toContain('Formatting-only failure');
+    expect(qualityGate).toContain('AUTO_FORMAT_REASON="documentation/manifest"');
+    expect(qualityGate).toContain('AUTO_FORMAT_REASON="formatting"');
+  });
+
   it('names the dead end instead of prescribing --fix', () => {
     // The message is the product here: an agent that reads "run vp check --fix"
     // burns a whole repair window on an impossible task.

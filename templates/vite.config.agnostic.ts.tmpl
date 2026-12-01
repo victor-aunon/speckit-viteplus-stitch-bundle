@@ -33,6 +33,16 @@ const IGNORED_GENERATED_PATHS = [
   'specs/**/designs/**',
   'tests/design/**',
   'playwright.design.config.ts',
+  // Prose and the package manifest are not code quality, and neither belongs to
+  // the feature agent: the workflow writes `specs/*.md` and `AGENTS.md`, and
+  // `package.json` is edited by `npm pkg set`/the reconciler (the repair prompt
+  // forbids file-tool edits to it). A real run had gate_quality red on nine
+  // prose/JSON files with zero lines of feature code involved, so the agent had
+  // to fix files it could neither edit nor format. The root-level pattern is
+  // listed as well: a recursive glob is not required to match `README.md`.
+  '*.md',
+  '**/*.md',
+  'package.json',
 ];
 
 export default {

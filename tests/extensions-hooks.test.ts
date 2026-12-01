@@ -42,8 +42,9 @@ describe('Extensions Hooks and Vite Config Templates', () => {
     expect(fs.existsSync(viteTmpl)).toBe(true);
     const content = fs.readFileSync(viteTmpl, 'utf8');
 
-    // Complexity limits
-    expect(content).toContain("'complexity': ['error', 10]");
+    // Complexity limits. The key may be quoted or bare: the shipped config is
+    // formatter-clean, and Oxfmt drops the quotes.
+    expect(content).toMatch(/['"]?complexity['"]?: \['error', 10\]/);
     expect(content).toContain("'max-lines-per-function'");
 
     // Atomic Design (Max 1 component per file)
