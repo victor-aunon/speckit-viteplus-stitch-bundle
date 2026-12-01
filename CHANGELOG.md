@@ -10,6 +10,39 @@ one-file change plus this changelog.
 
 ## [Unreleased]
 
+## [2.2.8] - 2026-12-01
+
+### Fixed
+
+- **The visual gate could not grade a screen whose data lives in the browser.**
+  The audit only knew how to mock HTTP (`fixtures` → `page.route`). A real SPA
+  persisted in `localStorage['habit-tracker:v1:state']`, so the manifest's
+  `/api/v1/habits` mock fed nothing, the page rendered its empty state, and the
+  dashboard came out 235 px shorter than the design master — a difference no edit
+  to the app could produce. The audit now seeds storage before navigation:
+
+  ```json
+  "storage": { "localStorage": { "habit-tracker:v1:state": "./fixtures/state.json" } }
+  ```
+
+  The file must be the **persisted envelope the app parses**, not the view model
+  the design draws; the design-assets prompt now says so, because a fixture in the
+  wrong shape is silently rejected and looks exactly like a missing seed.
+
+- **Flexible by design, so the gate stops killing runs over what it cannot prove.**
+  Three knobs, all resolved from the manifest per screen:
+  - `tolerance.maxDiffPixelRatio` / `maxDiffPixels` / `threshold` — previously the
+    audit hardcoded `0.05` in the assertion, which made the documented
+    `SPECIFY_DESIGN_TOLERANCE` config knob a dead letter.
+  - `onMismatch: "fail" | "warn"`, defaulting to **fail when the screen declares a
+    seed** (the app was given the data the design shows, so a difference is a
+    regression) and **warn when it declares none** (the comparison is not fair).
+  - `maskSelectors` for values the design invents and the app computes.
+
+  A tolerated mismatch is never silent: the audit prints
+  `[DESIGN-AUDIT] warning: …`, the gate prints it again and stores it under
+  `warnings` in `stitch-design.json`.
+
 ## [2.2.7] - 2026-12-01
 
 ### Fixed

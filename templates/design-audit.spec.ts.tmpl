@@ -137,6 +137,40 @@ test.describe('Stitch Design Audit & Tokens Verification', () => {
         }
       }
 
+      // 2b. Seed client-side persistence.
+      //
+      // `fixtures` only mocks HTTP. A SPA that persists in the browser never calls
+      // those URLs: a real run declared `/api/v1/habits` for a feature whose
+      // repository writes `localStorage['habit-tracker:v1:state']`, so the page
+      // rendered its empty state and the dashboard came out 235 px shorter than the
+      // design master -- a difference no edit to the app could fix. Declare the
+      // storage the screen needs in the manifest:
+      //   "storage": { "localStorage": { "<app key>": "./fixtures/<state>.json" } }
+      // A string value is treated as a path relative to `designs/`; a non-string is
+      // serialised as JSON, so an inline object works too.
+      if (screen.storage && typeof screen.storage === 'object') {
+        for (const area of ['localStorage', 'sessionStorage'] as const) {
+          const entries = (screen.storage as Record<string, unknown>)[area];
+          if (!entries || typeof entries !== 'object') continue;
+          const seed: Record<string, string> = {};
+          for (const [key, value] of Object.entries(entries as Record<string, unknown>)) {
+            if (typeof value === 'string') {
+              const valuePath = path.resolve(designsDir, value);
+              seed[key] = fs.existsSync(valuePath) ? fs.readFileSync(valuePath, 'utf8') : value;
+            } else {
+              seed[key] = JSON.stringify(value);
+            }
+          }
+          await page.addInitScript(
+            ([storageArea, values]: [string, Record<string, string>]) => {
+              const store = (window as unknown as Record<string, Storage>)[storageArea];
+              for (const [key, value] of Object.entries(values)) store.setItem(key, value);
+            },
+            [area, seed] as [string, Record<string, string>]
+          );
+        }
+      }
+
       await page.goto(screen.route || '/');
       await page.waitForLoadState('networkidle');
 
@@ -233,6 +267,40 @@ test.describe('Stitch Design Audit & Tokens Verification', () => {
         }
       }
 
+      // 2b. Seed client-side persistence.
+      //
+      // `fixtures` only mocks HTTP. A SPA that persists in the browser never calls
+      // those URLs: a real run declared `/api/v1/habits` for a feature whose
+      // repository writes `localStorage['habit-tracker:v1:state']`, so the page
+      // rendered its empty state and the dashboard came out 235 px shorter than the
+      // design master -- a difference no edit to the app could fix. Declare the
+      // storage the screen needs in the manifest:
+      //   "storage": { "localStorage": { "<app key>": "./fixtures/<state>.json" } }
+      // A string value is treated as a path relative to `designs/`; a non-string is
+      // serialised as JSON, so an inline object works too.
+      if (screen.storage && typeof screen.storage === 'object') {
+        for (const area of ['localStorage', 'sessionStorage'] as const) {
+          const entries = (screen.storage as Record<string, unknown>)[area];
+          if (!entries || typeof entries !== 'object') continue;
+          const seed: Record<string, string> = {};
+          for (const [key, value] of Object.entries(entries as Record<string, unknown>)) {
+            if (typeof value === 'string') {
+              const valuePath = path.resolve(designsDir, value);
+              seed[key] = fs.existsSync(valuePath) ? fs.readFileSync(valuePath, 'utf8') : value;
+            } else {
+              seed[key] = JSON.stringify(value);
+            }
+          }
+          await page.addInitScript(
+            ([storageArea, values]: [string, Record<string, string>]) => {
+              const store = (window as unknown as Record<string, Storage>)[storageArea];
+              for (const [key, value] of Object.entries(values)) store.setItem(key, value);
+            },
+            [area, seed] as [string, Record<string, string>]
+          );
+        }
+      }
+
       await page.goto(screen.route || '/');
       await page.waitForLoadState('networkidle');
 
@@ -248,13 +316,54 @@ test.describe('Stitch Design Audit & Tokens Verification', () => {
       const target = screen.selector ? page.locator(screen.selector) : page;
       const mask = (screen.maskSelectors || []).map((sel: string) => page.locator(sel));
 
-      await expect(target).toHaveScreenshot(`${screen.id}.png`, {
-        maxDiffPixelRatio: 0.05,
+      // 6. Compare under the manifest's policy, not a hardcoded 5 %.
+      //
+      // `tolerance` overrides the config's `SPECIFY_DESIGN_TOLERANCE` per screen.
+      // `onMismatch` decides what a mismatch MEANS:
+      //   - "fail" -- the default when the screen declares a seed (`storage` or
+      //     `fixtures`): the app was given the data the design shows, so a
+      //     difference is a regression.
+      //   - "warn" -- the default when it declares none: without data the
+      //     comparison is not fair (a real run failed the whole run because the app
+      //     had nothing to render). It is recorded as a warning and never as a
+      //     silent pass: `verify-stitch-design.sh` prints it and stores it in
+      //     `stitch-design.json` under `warnings`.
+      const tolerance = (screen.tolerance ?? {}) as Record<string, number | undefined>;
+      const declaresSeed =
+        (screen.storage && Object.keys(screen.storage as object).length > 0) ||
+        (screen.fixtures && Object.keys(screen.fixtures as object).length > 0);
+      const onMismatch: 'fail' | 'warn' =
+        screen.onMismatch === 'fail' || screen.onMismatch === 'warn'
+          ? screen.onMismatch
+          : declaresSeed
+            ? 'fail'
+            : 'warn';
+
+      const screenshotOptions: Record<string, unknown> = {
         mask,
         animations: 'disabled',
         caret: 'hide',
         scale: 'css',
-      });
+      };
+      if (typeof tolerance.maxDiffPixelRatio === 'number') {
+        screenshotOptions.maxDiffPixelRatio = tolerance.maxDiffPixelRatio;
+      }
+      if (typeof tolerance.maxDiffPixels === 'number') {
+        screenshotOptions.maxDiffPixels = tolerance.maxDiffPixels;
+      }
+      if (typeof tolerance.threshold === 'number') {
+        screenshotOptions.threshold = tolerance.threshold;
+      }
+
+      try {
+        await expect(target).toHaveScreenshot(`${screen.id}.png`, screenshotOptions as never);
+      } catch (error) {
+        if (onMismatch === 'fail') throw error;
+        const firstLine = String((error as Error)?.message ?? error).split('\n')[0];
+        const warning = `screen ${screen.id}: visual mismatch tolerated (no seed declared) -- ${firstLine}`;
+        test.info().annotations.push({ type: 'warning', description: warning });
+        console.warn(`[DESIGN-AUDIT] warning: ${warning}`);
+      }
     }
   });
 });

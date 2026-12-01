@@ -2,7 +2,7 @@ schema_version: "1.0"
 workflow:
   id: "viteplus-stitch"
   name: "Vite+ Stitch SDD Lifecycle"
-  version: "2.2.7"
+  version: "2.2.8"
   author: "victor-aunon"
   description: "Deterministic SDD workflow featuring Vite+, Google Stitch MCP, Impeccable UI craft lifecycle, phase-by-phase implementation checkpoints, and architectural, env-config & visual quality gates"
 
@@ -409,6 +409,18 @@ steps:
              - Keep `var(--other-token)` references; the audit resolves them exactly like the browser. Do NOT de-reference aliases to satisfy the check.
           5. Create `specs/<feature>/designs/routes-manifest.json` following `.specify/templates/routes-manifest.json.tmpl`:
              - Map each screen to a local route, title, DOM `selector`, viewport, and fixture path.
+             - SEED THE DATA THE SCREEN SHOWS. `fixtures` mocks HTTP only; a feature that
+               persists in the browser needs `storage`: e.g.
+               "storage": { "localStorage": { "<the app's real key>": "./fixtures/<state>.json" } }.
+               The file must be the PERSISTED ENVELOPE the app parses (schemaVersion,
+               habits, completions, ...), not the view model the design draws: the app
+               rejects anything else and renders its empty state, which then fails the
+               visual gate for a reason no code change can fix. Read the plan's
+               persistence section and mirror its schema exactly.
+             - Mask values the design invents and the app computes (percentages, counters,
+               streaks) with `maskSelectors`; the gate grades layout, and the unit tests
+               grade arithmetic. Use `tolerance` per screen if a viewport is legitimately
+               noisy, and leave `onMismatch` unset unless you have a reason.
              - The `selector` MUST exist in the implementation later (the contracts gate cross-checks `src/`), so prefer a stable `[data-testid="..."]` contract and write it down in `plan.md`/`tasks.md`.
              - Generate the declared fixture JSON files under `specs/<feature>/designs/fixtures/`.
           6. Self-check before finishing: the three artifacts exist, `tokens.css` is non-empty, the manifest references existing fixtures, and the tokens are wired into the app stylesheet. A missing artifact is a gate failure later, not a warning.

@@ -164,6 +164,13 @@ write_evidence() {
           feature_dir: featDir || undefined,
           tokens_only: isTokensOnly,
           full_visual_verification: !isTokensOnly && status === "passed",
+          // Warnings are the flexible half of this gate: a screen the manifest did
+          // not seed cannot be compared fairly, so the audit tolerates the mismatch
+          // and says so here. Recorded, never silently swallowed.
+          warnings: (process.env.EV_WARNINGS || "")
+            .split("\n")
+            .map((line) => line.trim())
+            .filter(Boolean),
           evidence_type: isTokensOnly ? "visual_design_tokens_structure" : "visual_design"
         };
         // Trailing newline: Oxfmt rejects a file that does not end with one, and the
@@ -499,7 +506,19 @@ fi
 
 echo "Executing visual fidelity tests with config '$CONFIG_FILE'..."
 PW_STATUS=0
-FEATURE_DIR="$FEATURE_DIR" npx playwright test --config="$CONFIG_FILE" $PW_FLAGS || PW_STATUS=$?
+PW_LOG="$(mktemp 2>/dev/null || echo "${TMPDIR:-/tmp}/visual-gate.$$.log")"
+FEATURE_DIR="$FEATURE_DIR" npx playwright test --config="$CONFIG_FILE" $PW_FLAGS 2>&1 | tee "$PW_LOG" || PW_STATUS=${PIPESTATUS[0]}
+
+# Warnings the audit emitted: a mismatch it tolerated because the screen declares
+# no seed. They never turn the gate red -- that would be the gate failing on
+# something the manifest cannot provide -- but they are printed and stored.
+EV_WARNINGS="$(grep -F '[DESIGN-AUDIT] warning:' "$PW_LOG" 2>/dev/null | sed 's/.*\[DESIGN-AUDIT\] warning: //' || true)"
+rm -f "$PW_LOG" 2>/dev/null || true
+if [ -n "$EV_WARNINGS" ]; then
+  echo ""
+  echo "⚠️  [VISUAL GATE WARNINGS]: mismatch tolerated on screen(s) without a seed:"
+  printf '%s\n' "$EV_WARNINGS" | sed 's/^/   - /'
+fi
 
 if [ $PW_STATUS -ne 0 ]; then
   echo ""

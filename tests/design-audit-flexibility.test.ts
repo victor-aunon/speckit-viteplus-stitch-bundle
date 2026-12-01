@@ -1,0 +1,67 @@
+import { describe, it, expect } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+/**
+ * The visual gate has to be flexible without becoming decorative.
+ *
+ * Two real runs shaped this. The first failed a finished feature because the app
+ * persisted in `localStorage` and the audit only knew how to mock HTTP: the page
+ * rendered empty, 235 px shorter than the design master, and no edit to the app
+ * could change that. The second failed because the audit hardcoded a 5 %
+ * tolerance in the assertion, silently overriding `SPECIFY_DESIGN_TOLERANCE` from
+ * the Playwright config.
+ *
+ * So: seed what the screen needs, let the manifest choose the tolerance, and make
+ * a mismatch mean "failure" only when the comparison was fair.
+ */
+const root = path.resolve(__dirname, '..');
+const read = (relative: string): string => fs.readFileSync(path.join(root, relative), 'utf8');
+
+describe('design audit flexibility', () => {
+  const audit = read('templates/design-audit.spec.ts.tmpl');
+  const gate = read('scripts/verify-stitch-design.sh');
+  const manifest = read('templates/routes-manifest.json.tmpl');
+
+  it('seeds client-side persistence before navigating', () => {
+    // `fixtures` mocks HTTP; a localStorage SPA never calls those URLs.
+    expect(audit).toContain('addInitScript');
+    expect(audit).toContain('localStorage');
+    expect(audit).toContain('sessionStorage');
+    // The seed has to be installed before the page boots, or the app reads empty.
+    const seedAt = audit.indexOf('addInitScript');
+    const firstGoto = audit.indexOf("await page.goto(screen.route || '/')");
+    expect(seedAt).toBeGreaterThan(-1);
+    expect(seedAt).toBeLessThan(firstGoto);
+  });
+
+  it('does not hardcode the tolerance, so the config and the manifest can choose', () => {
+    // The bug: `maxDiffPixelRatio: 0.05` in the assertion made
+    // `SPECIFY_DESIGN_TOLERANCE` a dead letter.
+    expect(audit).not.toContain('maxDiffPixelRatio: 0.05,');
+    expect(audit).toContain('tolerance.maxDiffPixelRatio');
+    expect(audit).toContain('tolerance.maxDiffPixels');
+    expect(audit).toContain('tolerance.threshold');
+  });
+
+  it('fails only when the comparison was fair, and records the rest', () => {
+    // Fair = the screen declared a seed, so the app was given the data the design
+    // shows. Without one, a mismatch is a warning: printed, stored in
+    // stitch-design.json, never a silent pass.
+    expect(audit).toContain("onMismatch");
+    expect(audit).toContain("declaresSeed");
+    expect(audit).toMatch(/declaresSeed\s*\?\s*'fail'\s*:\s*'warn'/);
+    expect(audit).toContain('[DESIGN-AUDIT] warning:');
+    expect(gate).toContain('[DESIGN-AUDIT] warning:');
+    expect(gate).toContain('EV_WARNINGS');
+    expect(gate).toContain('warnings:');
+  });
+
+  it('documents the fields a manifest needs to seed a screen', () => {
+    const parsed = JSON.parse(manifest);
+    const screen = parsed.screens[0];
+    expect(screen.storage).toBeDefined();
+    expect(Object.keys(screen.storage)).toContain('localStorage');
+    expect(screen.tolerance).toBeDefined();
+  });
+});
