@@ -57,6 +57,15 @@ describe('design audit flexibility', () => {
     expect(gate).toContain('warnings:');
   });
 
+  it('never tolerates a structural (size) difference, whatever the policy', () => {
+    // A tolerated mismatch may absorb antialiasing; it must not absorb missing or
+    // extra content. Real numbers from a Next run that was wrongly tolerated:
+    // 1440x1032 vs 1440x900 (8 %) and 360x1663 vs 360x1981 (13 %).
+    expect(audit).toContain('sizeToleranceRatio');
+    expect(audit).toContain('Expected an image');
+    expect(audit).toMatch(/throw new Error\(\s*`screen \$\{screen\.id\}: layout does not match/);
+  });
+
   it('documents the fields a manifest needs to seed a screen', () => {
     const parsed = JSON.parse(manifest);
     const screen = parsed.screens[0];

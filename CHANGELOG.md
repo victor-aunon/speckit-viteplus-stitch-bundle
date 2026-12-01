@@ -8,6 +8,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.14] - 2026-12-01
+
+### Fixed
+
+- **A tolerated mismatch could hide a layout that does not match the design.** The
+  `warn` default for screens without a seed was meant to absorb unprovable
+  comparisons, but "no seed" only means "no data was provided" — it says nothing
+  about the layout. A real Next run was tolerated at **1440×1032 vs 1440×900**
+  (132 px of missing content, 8 % of pixels) and **360×1663 vs 360×1981** (318 px
+  extra, 13 %), and the gate reported fidelity. The audit now measures the element
+  size from the failure itself: a width or height delta above
+  `tolerance.sizeToleranceRatio` (default **2 %**) fails **even under `warn`**,
+  naming the expected and rendered sizes and pointing at `designs/<screen>.html`.
+  Pixel noise stays tolerable; missing or extra content never does. The warning also
+  records the measurement now, so a tolerated mismatch is never a shrug.
+
 ## [2.2.13] - 2026-12-01
 
 ### Fixed

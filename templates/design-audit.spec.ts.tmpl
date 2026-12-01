@@ -358,9 +358,46 @@ test.describe('Stitch Design Audit & Tokens Verification', () => {
       try {
         await expect(target).toHaveScreenshot(`${screen.id}.png`, screenshotOptions as never);
       } catch (error) {
+        const rawMessage = String((error as Error)?.message ?? error);
+
+        // STRUCTURE IS NEVER "NOISE". A different element SIZE means content is
+        // missing or extra -- a real gap, not antialiasing -- so it fails even when
+        // the screen would otherwise tolerate a pixel difference. A real Next run
+        // was tolerated at 1440x1032 vs 1440x900 (132 px of missing content, 8 % of
+        // pixels) and at 360x1663 vs 360x1981 (318 px extra, 13 %) because the
+        // screens declared no seed. That is the wrong lesson: "no seed" means "no
+        // data was provided", not "the layout may differ".
+        const sizeMatch = rawMessage.match(
+          /Expected an image (\d+)px by (\d+)px, received (\d+)px by (\d+)px/
+        );
+        if (sizeMatch) {
+          const [, expectedWidth, expectedHeight, receivedWidth, receivedHeight] =
+            sizeMatch.map(Number);
+          const sizeTolerance = Number(tolerance.sizeToleranceRatio ?? 0.02);
+          const heightDelta = Math.abs(receivedHeight - expectedHeight) / expectedHeight;
+          const widthDelta = Math.abs(receivedWidth - expectedWidth) / expectedWidth;
+          if (Math.max(heightDelta, widthDelta) > sizeTolerance) {
+            throw new Error(
+              `screen ${screen.id}: layout does not match the design master ` +
+                `(expected ${expectedWidth}x${expectedHeight}, rendered ` +
+                `${receivedWidth}x${receivedHeight}). Content is missing or extra: ` +
+                `this is never tolerated. Compare designs/${screen.id}.html with the component.`
+            );
+          }
+        }
+
         if (onMismatch === 'fail') throw error;
-        const firstLine = String((error as Error)?.message ?? error).split('\n')[0];
-        const warning = `screen ${screen.id}: visual mismatch tolerated (no seed declared) -- ${firstLine}`;
+        // Keep the MEASUREMENT, not just the first line: "1080px by 684px, received
+        // 1080px by 449px" and "N pixels (ratio 0.15)" are what tell a human how far
+        // off the render is. A tolerated mismatch with no number is a shrug.
+        const message = String((error as Error)?.message ?? error);
+        const details = message
+          .split('\n')
+          .map((line) => line.trim())
+          .filter((line) => /Expected an image|pixels \(ratio|Snapshot:/.test(line))
+          .slice(0, 3)
+          .join(' | ');
+        const warning = `screen ${screen.id}: visual mismatch tolerated (no seed declared) -- ${details || message.split('\n')[0]}`;
         test.info().annotations.push({ type: 'warning', description: warning });
         console.warn(`[DESIGN-AUDIT] warning: ${warning}`);
       }

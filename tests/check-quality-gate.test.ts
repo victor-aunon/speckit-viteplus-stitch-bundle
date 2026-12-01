@@ -81,7 +81,11 @@ describe('check-quality-gate.sh', () => {
   });
 
   it('should propagate --scope to check-env-config.sh so inherited debt does not block the agent', () => {
-    expect(fs.readFileSync(scriptPath, 'utf8')).toContain('ENV_ARGS+=("--path=$SCOPE_DIR")');
+    const content = fs.readFileSync(scriptPath, 'utf8');
+    // A hybrid scope is a comma list, so the path is built per entry and handed to
+    // `--path` (which the env gate accepts repeatedly) instead of once.
+    expect(content).toContain('ENV_ARGS+=("--path=$env_scope")');
+    expect(content).toContain('IFS=',' read -r -a ENV_SCOPES <<< "$SCOPE_DIR"');
 
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quality-gate-env-scope-'));
     const configDir = path.join(tempDir, 'src/config');
