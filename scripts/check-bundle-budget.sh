@@ -78,6 +78,9 @@ EOF
 MAX_CHUNK_KB=250
 MAX_TOTAL_KB=1000
 DIST_DIR="dist"
+# Declared before the first write_evidence call: a build that fails before the
+# asset walk must not report js_assets/empty from an unbound variable.
+JS_ASSET_COUNT=0
 BASELINE_TOTAL_KB=""
 TOLERANCE_KB=25
 IGNORE_CHUNKS=""
@@ -220,7 +223,7 @@ write_evidence() {
     if command -v node >/dev/null 2>&1; then
       node -e '
         const fs = require("fs");
-        const [outPath, status, maxChunk, largestChunk, largestName, maxTotal, totalKb, violations, grandfathered] = process.argv.slice(1);
+        const [outPath, status, maxChunk, largestChunk, largestName, maxTotal, totalKb, violations, grandfathered, jsAssets] = process.argv.slice(1);
         let previousStatus;
         try {
           const previous = JSON.parse(fs.readFileSync(outPath, "utf8"));
@@ -238,7 +241,12 @@ write_evidence() {
             max_total_kb: Number(maxTotal) || 0,
             total_bundle_kb: Number(totalKb) || 0,
             violations: Number(violations) || 0,
-            grandfathered: grandfathered === "true"
+            grandfathered: grandfathered === "true",
+            // A budget that passed over a bundle with no JavaScript did not grade
+            // an application: it graded the absence of one. Recorded so a reader
+            // does not mistake a 2 KB `passed` for a lean feature.
+            js_assets: Number(jsAssets) || 0,
+            empty: (Number(jsAssets) || 0) === 0
           },
           evidence_type: "production_bundle_budget"
         };
@@ -271,7 +279,7 @@ write_evidence() {
         if (changed) {
           fs.appendFileSync(historyPath, JSON.stringify(data) + "\n", "utf8");
         }
-      ' "$EVIDENCE_DIR/bundle-budget.json" "$status" "$MAX_CHUNK_KB" "$LARGEST_CHUNK_KB" "$LARGEST_CHUNK_NAME" "$MAX_TOTAL_KB" "$TOTAL_KB" "$VIOLATIONS" "$TOTAL_SKIPPED" 2>/dev/null || true
+      ' "$EVIDENCE_DIR/bundle-budget.json" "$status" "$MAX_CHUNK_KB" "$LARGEST_CHUNK_KB" "$LARGEST_CHUNK_NAME" "$MAX_TOTAL_KB" "$TOTAL_KB" "$VIOLATIONS" "$TOTAL_SKIPPED" "$JS_ASSET_COUNT" 2>/dev/null || true
     fi
   fi
 }
@@ -344,6 +352,7 @@ LARGEST_CHUNK_BYTES=0
 LARGEST_CHUNK_NAME=""
 VIOLATIONS=0
 IGNORED_COUNT=0
+JS_ASSET_COUNT=0
 
 is_ignored_chunk() {
   local base="$1"
@@ -368,6 +377,9 @@ while IFS= read -r -d '' asset; do
   BYTES=$(wc -c < "$asset" | tr -d '[:space:]')
   KB=$((BYTES / 1024))
   TOTAL_BYTES=$((TOTAL_BYTES + BYTES))
+  case "$asset" in
+    *.js|*.mjs|*.cjs) JS_ASSET_COUNT=$((JS_ASSET_COUNT + 1)) ;;
+  esac
 
   if is_ignored_chunk "$(basename "$asset")"; then
     IGNORED_COUNT=$((IGNORED_COUNT + 1))
@@ -443,6 +455,40 @@ if [ "$VIOLATIONS" -gt 0 ]; then
 fi
 
 echo ""
+if [ "$JS_ASSET_COUNT" -eq 0 ]; then
+  # `dist/` with an HTML shell and a stylesheet but no JavaScript means the
+  # build dropped the application. Reporting "passed" there is the worst
+  # outcome: the run reads it as one green gate, the ledger ticks
+  # `[verify:bundle]`, and the empty app looks certified (a real run shipped a
+  # 2 KB "pass").
+  ENTRY_SOURCE=""
+  for candidate in src/main.tsx src/main.ts src/main.jsx src/main.js \
+                   src/App.tsx src/App.jsx app/page.tsx app/page.jsx \
+                   pages/index.tsx pages/index.js; do
+    if [ -f "$candidate" ]; then
+      ENTRY_SOURCE="$candidate"
+      break
+    fi
+  done
+
+  if [ -n "$ENTRY_SOURCE" ]; then
+    echo "❌ [PERFORMANCE GATE FAILED]: $DIST_DIR contains no JavaScript asset."
+    echo "   '$ENTRY_SOURCE' is an application entry, so the build emitted no app."
+    echo "   Inspect the build output above: a successful build that drops the entry"
+    echo "   is a broken build, not a small one."
+    write_evidence "failed"
+    emit_gate_telemetry "failed" 1
+    exit 2
+  fi
+
+  echo "⚠️  [PERFORMANCE GATE PASSED WITH WARNINGS]: $DIST_DIR has no JavaScript asset."
+  echo "   There is no application bundle to grade, so this pass measures nothing."
+  echo "   Evidence records js_assets: 0 / empty: true for that reason."
+  write_evidence "passed"
+  emit_gate_telemetry "passed" 0
+  exit 0
+fi
+
 if [ "$TOTAL_SKIPPED" = true ]; then
   echo "⚠️ [PERFORMANCE GATE PASSED WITH WARNINGS]: chunk budgets respected; total budget grandfathered."
 else

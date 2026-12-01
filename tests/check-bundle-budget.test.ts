@@ -220,6 +220,52 @@ describe('check-bundle-budget.sh', () => {
     expect(output).toContain('1 budget violation(s) detected (dry-run mode)');
   });
 
+  it('does not certify an empty bundle as a pass', () => {
+    // react-vite: `dist/` held `index.html` plus 2 KB of CSS and the gate reported
+    // `passed`. The run then read a green bundle as one solved gate while the app
+    // did not exist. A bundle with no JavaScript is not lean, it is absent.
+    const distDir = path.join(tempDir, 'dist');
+    const evidenceDir = path.join(tempDir, 'evidence');
+    fs.mkdirSync(distDir, { recursive: true });
+    fs.writeFileSync(path.join(distDir, 'index.html'), '<div id="root"></div>', 'utf8');
+    fs.mkdirSync(path.join(distDir, 'assets'), { recursive: true });
+    fs.writeFileSync(path.join(distDir, 'assets/index.css'), 'body { margin: 0; }', 'utf8');
+
+    const output = runBash(scriptPath, [
+      `--dist-dir=${distDir}`,
+      `--evidence-dir=${evidenceDir}`,
+      '--skip-build',
+    ], { cwd: tempDir });
+
+    expect(output).toContain('no JavaScript asset');
+    expect(output).toContain('this pass measures nothing');
+    const evidence = JSON.parse(
+      fs.readFileSync(path.join(evidenceDir, 'bundle-budget.json'), 'utf8')
+    );
+    expect(evidence.metrics.js_assets).toBe(0);
+    expect(evidence.metrics.empty).toBe(true);
+  });
+
+  it('fails when a declared entry produced no JavaScript at all', () => {
+    // A build that emits HTML + CSS and drops the entry is broken, not small.
+    const distDir = path.join(tempDir, 'dist');
+    fs.mkdirSync(distDir, { recursive: true });
+    fs.writeFileSync(path.join(distDir, 'index.html'), '<div id="root"></div>', 'utf8');
+    fs.mkdirSync(path.join(tempDir, 'src'), { recursive: true });
+    fs.writeFileSync(path.join(tempDir, 'src/main.tsx'), 'export default 1;\n', 'utf8');
+
+    try {
+      runBash(scriptPath, [`--dist-dir=${distDir}`, '--skip-build'], {
+        cwd: tempDir,
+        stdio: 'pipe',
+      });
+      expect.fail('the gate must fail when the entry produced no bundle');
+    } catch (error: any) {
+      if (error?.message === 'the gate must fail when the entry produced no bundle') throw error;
+      expect(error.status).toBe(2);
+    }
+  });
+
   it('should write machine evidence to evidence-dir on successful verification', () => {
     const distDir = path.join(tempDir, 'dist');
     const evidenceDir = path.join(tempDir, 'evidence');
