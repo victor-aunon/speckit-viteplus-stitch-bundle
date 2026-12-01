@@ -8,6 +8,28 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.16] - 2026-12-01
+
+### Added
+
+- **`defaults` in `routes-manifest.json`: the visual policy stated once.** The
+  strictness knobs (`tolerance`, `onMismatch`, `maskSelectors`) could only be set
+  per screen, so a manifest drifted: one screen stayed lenient because nobody
+  copied the values. A manifest-level `defaults` object is now merged into every
+  screen, with the screen's own fields winning and its `tolerance` merged key by
+  key. To demand the design exactly:
+
+  ```json
+  "defaults": {
+    "onMismatch": "fail",
+    "tolerance": { "maxDiffPixelRatio": 0.005, "sizeToleranceRatio": 0, "threshold": 0.1 }
+  }
+  ```
+
+  `sizeToleranceRatio: 0` means any missing or extra content fails; `threshold`
+  tightens the per-pixel colour distance (Playwright's default is 0.2). Masks stay
+  empty unless a region is genuinely dynamic — a mask is a hole in the comparison.
+
 ## [2.2.15] - 2026-12-01
 
 ### Added

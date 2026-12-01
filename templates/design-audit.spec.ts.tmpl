@@ -79,6 +79,26 @@ export const DETERMINISTIC_RENDER_CSS = `
 /**
  * Visual Audit and CSS Tokens Verification Test against Stitch Golden Master.
  */
+// Manifest-wide policy, overridable per screen.
+//
+// Repeating `tolerance`, `onMismatch` and `maskSelectors` on every screen is how a
+// manifest drifts: one screen stays lenient because nobody remembered to copy the
+// strict values. `defaults` states the policy once:
+//
+//   "defaults": { "onMismatch": "fail",
+//                 "tolerance": { "maxDiffPixelRatio": 0.005, "sizeToleranceRatio": 0, "threshold": 0.1 } }
+//
+// A screen's own fields win, and its `tolerance` is merged key by key.
+function resolveScreen(rawScreen: any, defaults: any): any {
+  const base = defaults && typeof defaults === 'object' ? defaults : {};
+  return {
+    ...base,
+    ...rawScreen,
+    tolerance: { ...(base.tolerance || {}), ...(rawScreen.tolerance || {}) },
+    maskSelectors: rawScreen.maskSelectors ?? base.maskSelectors ?? [],
+  };
+}
+
 test.describe('Stitch Design Audit & Tokens Verification', () => {
   const featureDir = process.env.FEATURE_DIR || './specs';
   const designsDir = path.join(featureDir, 'designs');
@@ -111,7 +131,9 @@ test.describe('Stitch Design Audit & Tokens Verification', () => {
     test.skip(!fs.existsSync(manifestFile), 'No routes-manifest.json found in designs directory');
 
     const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-    for (const screen of manifest.screens || []) {
+    const manifestDefaults = (manifest as any).defaults;
+    for (const rawScreen of manifest.screens || []) {
+      const screen = resolveScreen(rawScreen, manifestDefaults);
       // 1. Configure custom viewport if defined in manifest
       if (screen.viewport?.width && screen.viewport?.height) {
         await page.setViewportSize({
@@ -227,7 +249,9 @@ test.describe('Stitch Design Audit & Tokens Verification', () => {
     test.skip(!fs.existsSync(manifestFile), 'No routes-manifest.json found in designs directory');
 
     const manifest = JSON.parse(fs.readFileSync(manifestFile, 'utf8'));
-    for (const screen of manifest.screens || []) {
+    const manifestDefaults = (manifest as any).defaults;
+    for (const rawScreen of manifest.screens || []) {
+      const screen = resolveScreen(rawScreen, manifestDefaults);
       // NO existence check here, deliberately.
       //
       // The design phase forbids shipping binary screenshots and declares

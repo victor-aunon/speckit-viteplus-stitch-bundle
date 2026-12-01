@@ -57,6 +57,14 @@ describe('design audit flexibility', () => {
     expect(gate).toContain('warnings:');
   });
 
+  it('lets the manifest state the policy once, with per-screen overrides', () => {
+    // Repeating tolerance/onMismatch/masks on every screen is how a manifest
+    // drifts; one screen stays lenient because nobody copied the strict values.
+    expect(audit).toContain('function resolveScreen');
+    expect(audit).toContain('manifestDefaults');
+    expect(audit).toMatch(/tolerance: \{ \.\.\.\(base\.tolerance \|\| \{\}\)/);
+  });
+
   it('never tolerates a structural (size) difference, whatever the policy', () => {
     // A tolerated mismatch may absorb antialiasing; it must not absorb missing or
     // extra content. Real numbers from a Next run that was wrongly tolerated:
