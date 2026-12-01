@@ -34,6 +34,11 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || pwd)"
 STATE_DIR=".specify/.repair-loop"
 VERB=""
 WINDOW_STEP="repair_agent"
+# Who owned the window, for the stall message. The same guard measures the
+# `implement` window too, and telling a human that "the repair agent produced no
+# change" when the implement agent is the one that stalled sends them looking in
+# the wrong place.
+WINDOW_LABEL="The repair agent"
 
 show_help() {
   cat << 'EOF'
@@ -55,6 +60,8 @@ Options:
   --step=<name>          Step name recorded on the `repair_window` telemetry event
                          (default: repair_agent). The verdict loop passes
                          verdict_repair_agent so the two windows stay distinct.
+  --label=<text>         Subject of the stall message (default: "The repair agent").
+                         The implement window passes "The implement agent".
   --help                 Show this message.
 
 The guard also measures the iteration: `--snapshot` records when the repair
@@ -81,6 +88,7 @@ for arg in "$@"; do
     --reset) VERB="reset" ;;
     --state-dir=*) STATE_DIR="${arg#--state-dir=}" ;;
     --step=*) WINDOW_STEP="${arg#--step=}" ;;
+    --label=*) WINDOW_LABEL="${arg#--label=}" ;;
     *)
       echo "Unknown option: $arg" >&2
       echo "Run 'repair-loop-guard.sh --help' for usage." >&2
@@ -304,7 +312,7 @@ cmd_assess() {
       echo "  3. Fix the root cause, then resume with 'specify workflow resume'."
     } > "$REASON_FILE" 2>/dev/null || true
 
-    echo "⚠️  [REPAIR LOOP STALLED] The repair agent produced no change to the working tree."
+    echo "⚠️  [REPAIR LOOP STALLED] ${WINDOW_LABEL} produced no change to the working tree."
     echo "   Re-running an identical window would repeat the same failure, so the loop"
     echo "   stops here instead of spending the remaining repair attempts."
     return 1

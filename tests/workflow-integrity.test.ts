@@ -69,6 +69,41 @@ describe('workflow integrity', () => {
     expect([...new Set(unknown)]).toEqual([]);
   });
 
+  it('refuses an implement window that wrote nothing while tasks are pending', () => {
+    // A command step that exits 0 without writing is recorded as `completed`, so a
+    // missing write tool / a CLI that never dispatches looks like success. A real
+    // run (react-vite) reached the gates with 44 of 44 implementation tasks
+    // untouched, failed all four gates for that single reason, and then spent 40
+    // minutes in a repair window that could not write either.
+    const implement = (workflow.steps as any[]).find((step) => step.id === 'implement');
+    expect(implement).toBeDefined();
+    const ids = (implement.then as any[]).map((step) => step.id);
+    // Order matters: the tooling baseline is committed BEFORE the agent runs, and
+    // the snapshot has to open the window before it too. A resume re-enters here,
+    // so `bootstrap_env_early` (step 3) never runs again and `bootstrap_env` runs
+    // after the gates: without `implement_env`, a tooling file left dirty by a
+    // bundle update reaches the agent's own pre-check as a blast-radius violation.
+    expect(ids).toEqual([
+      'implement_env',
+      'implement_baseline',
+      'implement-auto',
+      'implement_progress',
+    ]);
+    const envStep = (implement.then as any[])[0];
+    expect(envStep.run).toContain('bootstrap-project-env.sh');
+    // The paused branch re-enters on a resume too.
+    expect((implement.else as any[])[0].run).toContain('bootstrap-project-env.sh');
+
+    const [, , , guard] = implement.then as any[];
+    expect(guard.type).toBe('shell');
+    expect(guard.run).toContain('repair-loop-guard.sh --assess');
+    expect(guard.run).toContain('--label=\"The implement agent\"');
+    // A pending task plus an unchanged tree is a stall, not a pause.
+    expect(guard.run).toContain('IMPLEMENT STALLED');
+    expect(guard.run).toContain('exit 1');
+    expect((implement.then as any[])[1].run).toContain('--snapshot');
+  });
+
   it('references only step ids that exist', () => {
     const referenced = new Set<string>();
     for (const text of strings) {

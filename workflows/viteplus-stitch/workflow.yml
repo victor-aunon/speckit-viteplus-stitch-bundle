@@ -444,13 +444,103 @@ steps:
     type: if
     condition: "{{ inputs.auto_continue }}"
     then:
+      - id: implement_env
+        type: shell
+        continue_on_error: true
+        run: |
+          # Bootstrap BEFORE the agent, not only at `bootstrap_env_early` (step 3).
+          #
+          # `resume` re-enters at this step, so the early bootstrap never runs
+          # again, and `bootstrap_env` (the one before the gates) is AFTER the
+          # agent. A tooling file left dirty by a bundle update therefore reaches
+          # the agent's own pre-check as a blast-radius violation: the agent did
+          # exactly the right thing — refused to touch a protected file and asked
+          # a human — and the implement window produced nothing. This step commits
+          # the tooling baseline first, so the agent starts from a clean tree in
+          # every profile.
+          bash .specify/scripts/bash/bootstrap-project-env.sh --has-ui={{ inputs.has_ui }} || true
+      - id: implement_baseline
+        type: shell
+        continue_on_error: true
+        run: |
+          # Opening snapshot for `implement_progress` below. Same guard, same
+          # fingerprint: what counts as progress is identical for both windows.
+          if [ -f .specify/scripts/bash/repair-loop-guard.sh ]; then
+            bash .specify/scripts/bash/repair-loop-guard.sh --snapshot --step=implement-auto || true
+          fi
       - id: implement-auto
         command: speckit.implement
         integration: "{{ inputs.implement_integration | default(inputs.integration) }}"
         model: "{{ inputs.implement_model | default(inputs.model) }}"
         input:
           args: "{{ inputs.spec }}{{ steps.flag_scope.output.stdout }} --phased --verify-gates --auto-continue"
+      - id: implement_progress
+        type: shell
+        run: |
+          # An implement window that changed nothing is not a success.
+          #
+          # The engine records a command step as `completed` whenever the CLI
+          # exits 0, and an integration that cannot write (or cannot dispatch at
+          # all) exits 0 having done nothing. A real run reached the gates with
+          # 44 of 44 implementation tasks untouched, failed all four of them for
+          # that single reason, and then spent 40 minutes in a repair window that
+          # could not write either. Failing here names the cause while it is still
+          # one line away: the agent, not the code.
+          #
+          # Only pending work triggers the verdict. A resume whose tasks are all
+          # checked is allowed to touch nothing.
+          TASKS_FILE="$(ls -d specs/*/tasks.md 2>/dev/null | sort -r | head -n 1 || true)"
+          PENDING=0
+          if [ -n "$TASKS_FILE" ] && [ -f "$TASKS_FILE" ]; then
+            PENDING="$(grep -cE '^[[:space:]]*- \[ \]' "$TASKS_FILE" 2>/dev/null || true)"
+          fi
+          case "$PENDING" in ''|*[!0-9]*) PENDING=0 ;; esac
+          if [ "$PENDING" -eq 0 ]; then
+            echo "✓ [IMPLEMENT PROGRESS] No unchecked task; an idle window is legitimate."
+            exit 0
+          fi
+          if [ ! -f .specify/scripts/bash/repair-loop-guard.sh ]; then
+            echo "ℹ️  [IMPLEMENT PROGRESS] repair-loop-guard.sh is not installed; stall detection is off."
+            exit 0
+          fi
+          if bash .specify/scripts/bash/repair-loop-guard.sh --assess --step=implement-auto --label="The implement agent"; then
+            echo "✓ [IMPLEMENT PROGRESS] The implement window changed the tree."
+            exit 0
+          fi
+          echo "" >&2
+          echo "❌ [IMPLEMENT STALLED]: ${PENDING} task(s) are unchecked and the implement" >&2
+          echo "   window produced no change to the tree and no commit." >&2
+          echo "" >&2
+          echo "   The integration exited 0, so this is a capability/dispatch failure, not a" >&2
+          echo "   code failure. Check, in this order:" >&2
+          echo "     1. Does the integration have file-write AND shell tools? Headless CLIs" >&2
+          echo "        that auto-approve edits only (auto_edit) never expose the shell, so" >&2
+          echo "        the agent cannot run the gates, install anything, or format a file." >&2
+          echo "        Route implement through an integration that can, or pass its yolo /" >&2
+          echo "        auto-approval flag (e.g. SPECKIT_INTEGRATION_GEMINI_EXTRA_ARGS)." >&2
+          echo "     2. Did the CLI's own permission layer auto-deny a tool? Headless runs" >&2
+          echo "        cannot prompt for approval, so a tool that needs 'unsandboxed' is" >&2
+          echo "        denied and the CLI prints 'no output produced'. For the agy /" >&2
+          echo "        Antigravity CLI (codename jetski) the supported switch is:" >&2
+          echo "          SPECKIT_AGY_ALLOW_ALL_TOOLS=1 specify workflow resume <run-id>" >&2
+          echo "        It appends --dangerously-skip-permissions to every agy dispatch of" >&2
+          echo "        that process (implement AND repair), before --print. Narrower: add" >&2
+          echo "        an unsandboxed(<target>) allow-rule in the CLI's settings.json." >&2
+          echo "     3. Is the CLI actually installed and logged in? A missing binary is" >&2
+          echo "        reported as 'completed' by some wrappers." >&2
+          echo "     4. Does the project still boot the CLI at all? Compare a single headless" >&2
+          echo "        prompt before spending another window on it." >&2
+          echo "" >&2
+          echo "   Fix the cause, then resume with 'specify workflow resume'." >&2
+          exit 1
     else:
+      - id: implement_env_paused
+        type: shell
+        continue_on_error: true
+        run: |
+          # Same reason as `implement_env`: the paused branch also re-enters on a
+          # resume, and it also runs gates afterwards.
+          bash .specify/scripts/bash/bootstrap-project-env.sh --has-ui={{ inputs.has_ui }} || true
       - id: implement-paused
         command: speckit.implement
         integration: "{{ inputs.implement_integration | default(inputs.integration) }}"
@@ -658,8 +748,11 @@ steps:
               - First, discover the active feature directory under `specs/` (e.g. `specs/001-*`, or inspect `feature_dir` via `bash .specify/scripts/bash/emit-telemetry.sh --summary`). Do NOT look for a literal directory named `<feature>`.
               - Read `specs/<active-feature>/evidence/quality-gate.json`, `bundle-budget.json`,
                 `tasks.json` (and `contracts.json` only if this is a UI feature). To view telemetry events and run logs, execute `bash .specify/scripts/bash/emit-telemetry.sh --summary` in the terminal.
-              - Reproduce each failure by running the real gate in the terminal before
-                changing anything.
+              - Reproduce each failure by running the real gate in the terminal IF YOU
+                HAVE ONE. A headless dispatch may expose only file tools; then the
+                evidence JSON is your source of truth and editing files IS the repair.
+                Do not spend the window trying to obtain a shell, and say so in your
+                final answer instead of producing nothing.
               - STALE EVIDENCE: `*.json` is only the latest snapshot; check
                 `*.history.jsonl`. If a later entry passed, the artifact is stale.
                 Re-run the gate and trust the fresh result. Never change green code
@@ -673,6 +766,12 @@ steps:
                 * For dependencies: `npm install <pkg>` or `npm install -D <pkg>` / `vp install`.
 
               REPAIR RULES (NON-NEGOTIABLE):
+              - WHITESPACE IS NOT THE WORK. `check-quality-gate.sh` fixes
+                formatting-only failures itself and re-runs the checker, so never
+                spend a repair window chasing indentation: lint, type, complexity,
+                test and build findings are the work. A real run lost 54 minutes
+                that way while its project already had 9 passing tests and a clean
+                build.
               - NEVER pass `--allow-no-tests`, `--allow-incomplete`, `--allow-missing`,
                 `--allow-foreign-git`, `--tokens-only`, `--skip-tests`, `--skip-build`
                 or `--skip-orphans`. This loop exists to fix code, not to silence gates.

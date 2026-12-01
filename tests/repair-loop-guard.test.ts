@@ -101,6 +101,21 @@ describe('repair-loop-guard.sh', () => {
     expect(fs.readFileSync(reason, 'utf8')).toContain('NOT repairable');
   });
 
+  it('names the window owner so an implement stall is not blamed on the repair agent', () => {
+    // The same guard measures the `implement` window. Telling a human that "the
+    // repair agent produced no change" when the implement step is the one that
+    // wrote nothing sends them looking in the wrong place.
+    initRepo();
+    expect(runGuard(['--snapshot', '--step=implement-auto'], tempDir).status).toBe(0);
+
+    const { status, stdout } = runGuard(
+      ['--assess', '--step=implement-auto', '--label=The implement agent'],
+      tempDir
+    );
+    expect(status).toBe(1);
+    expect(stdout).toContain('The implement agent produced no change');
+  });
+
   it('reports progress (exit 0) when a tracked file is edited', () => {
     initRepo();
     expect(runGuard(['--snapshot'], tempDir).status).toBe(0);
