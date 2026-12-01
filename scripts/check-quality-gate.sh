@@ -671,7 +671,13 @@ if [ "$DRY_RUN" = false ]; then
     # inherited env-access debt outside the scope does not block the agent.
     ENV_ARGS=()
     if [ -n "$SCOPE_DIR" ]; then
-      ENV_ARGS+=("--path=$SCOPE_DIR")
+      # `--path` is repeatable, so a multi-scope feature is scanned in full.
+      IFS=',' read -r -a ENV_SCOPES <<< "$SCOPE_DIR"
+      for env_scope in "${ENV_SCOPES[@]}"; do
+        env_scope="${env_scope#"${env_scope%%[![:space:]]*}"}"
+        env_scope="${env_scope%"${env_scope##*[![:space:]]}"}"
+        [ -n "$env_scope" ] && ENV_ARGS+=("--path=$env_scope")
+      done
       echo "ℹ️  Scoped env-config check active: scanning '$SCOPE_DIR' only"
     fi
     if ! bash "$ENV_CHECK" "${ENV_ARGS[@]}"; then
@@ -939,12 +945,22 @@ if [ "$SKIP_TESTS" = false ]; then
 
   if [ ${#TEST_CMD_ARGS[@]} -gt 0 ]; then
     if [ -n "$SCOPE_DIR" ]; then
-      echo "ℹ️  Scoped regression check active: filtering test execution to '$SCOPE_DIR'"
-      if [ "$TEST_SCOPE_MODE" = "after-double-dash" ]; then
-        TEST_CMD_ARGS+=(-- "$SCOPE_DIR")
-      else
-        TEST_CMD_ARGS+=("$SCOPE_DIR")
-      fi
+      case "$SCOPE_DIR" in
+        *,*)
+          # A test runner takes one path filter. With a hybrid scope, filtering by
+          # the first entry would silently skip the other half's tests, so the
+          # whole suite runs instead: stricter, never weaker.
+          echo "ℹ️  Multi-scope feature ('$SCOPE_DIR'): running the full test suite (no path filter)"
+          ;;
+        *)
+          echo "ℹ️  Scoped regression check active: filtering test execution to '$SCOPE_DIR'"
+          if [ "$TEST_SCOPE_MODE" = "after-double-dash" ]; then
+            TEST_CMD_ARGS+=(-- "$SCOPE_DIR")
+          else
+            TEST_CMD_ARGS+=("$SCOPE_DIR")
+          fi
+          ;;
+      esac
     fi
     echo "✓ Test runner detected: ${TEST_CMD_ARGS[*]}"
 

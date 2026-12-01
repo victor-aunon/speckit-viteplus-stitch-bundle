@@ -123,6 +123,24 @@ export default {
       },
     ],
   },
+  // Vitest must not collect the Playwright specs. The design audit and the e2e
+  // suite are Playwright tests (`test.describe`), and vitest dies on them with
+  // "Playwright Test did not expect test.describe() to be called here" -- a real
+  // Next run failed the quality gate that way on three files, one of which was the
+  // vendored template under `.specify/templates/`.
+  test: {
+    exclude: [
+      '**/node_modules/**',
+      '**/dist/**',
+      '**/.next/**',
+      '**/.specify/**',
+      '**/tests/design/**',
+      '**/tests/e2e/**',
+      '**/e2e/**',
+      '**/playwright-report/**',
+      '**/test-results/**',
+    ],
+  },
   fmt: {
     ignorePatterns: IGNORED_GENERATED_PATHS,
     singleQuote: true,

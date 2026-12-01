@@ -492,8 +492,34 @@ if [ -f "$GHOST_SCRIPT" ]; then
   # Brownfield safety: inherit the feature scope so legacy screens outside the
   # slice cannot fail the gate.
   if [ -n "$SCOPE_DIR" ]; then
-    GHOST_ARGS+=("--src-dir=$SCOPE_DIR")
-    echo "ℹ️  Scoped ghost-classes check active: scanning '$SCOPE_DIR' only"
+    # The ghost-classes script takes ONE `--src-dir` (the last wins), so a hybrid
+    # scope cannot be passed as a list: passing both would silently scan only the
+    # second half. Scan their common ancestor instead -- stricter, and it cannot
+    # miss a component that belongs to the feature.
+    GHOST_SCOPE_ROOT="$SCOPE_DIR"
+    case "$SCOPE_DIR" in
+      *,*)
+        GHOST_SCOPE_ROOT="$(printf '%s' "$SCOPE_DIR" | cut -d',' -f1)"
+        while [ -n "$GHOST_SCOPE_ROOT" ]; do
+          all_match=true
+          IFS=',' read -r -a ghost_entries <<< "$SCOPE_DIR"
+          for ghost_entry in "${ghost_entries[@]}"; do
+            case "$ghost_entry" in
+              "$GHOST_SCOPE_ROOT"*) ;;
+              *) all_match=false ;;
+            esac
+          done
+          [ "$all_match" = true ] && break
+          GHOST_SCOPE_ROOT="$(dirname "$GHOST_SCOPE_ROOT")"
+          [ "$GHOST_SCOPE_ROOT" = "." ] && { GHOST_SCOPE_ROOT="src"; break; }
+        done
+        ;;
+    esac
+    GHOST_ARGS+=("--src-dir=$GHOST_SCOPE_ROOT")
+    case "$SCOPE_DIR" in
+      *,*) echo "ℹ️  Scoped ghost-classes check active: scanning '$GHOST_SCOPE_ROOT' (hybrid scope: '$SCOPE_DIR')" ;;
+      *) echo "ℹ️  Scoped ghost-classes check active: scanning '$SCOPE_DIR' only" ;;
+    esac
   fi
   if ! bash "$GHOST_SCRIPT" "${GHOST_ARGS[@]}"; then
     emit_gate_telemetry "failed" 1

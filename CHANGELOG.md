@@ -8,6 +8,44 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.12] - 2026-12-01
+
+### Fixed
+
+Five defects that made a **Next.js** feature unreachable, all found on one run
+(`nextjs-app`, plan declaring a hybrid `src/app/pricing` + `src/features/pricing-tier-selector`
+layout):
+
+- **`--scope` was single-valued, so a hybrid layout was a permanent violation.**
+  The plan and `tasks.md` declared both directories; the gate accepted one, so the
+  other half of the feature was "outside scope" by construction — 19 violations per
+  pass, unfixable by any repair window. `--scope` now accepts a comma-separated
+  list: blast radius matches any entry, env-config scans each (`--path` is
+  repeatable), and the test filter falls back to the **full suite** when the scope
+  is a list (stricter, never weaker).
+- **The Next.js app shell was not exempt.** Vite's `src/main.*`/`src/App.*`/`src/index.*`
+  are shared; Next's `src/app/layout.*`, `src/app/page.*` and `src/app/globals.css`
+  were not, so touching the root layout tripped blast radius. Both root and `src/`
+  variants are now shared.
+- **Vitest collected the Playwright specs.** `vp test` died on
+  `tests/design/design-audit.spec.ts`, `tests/e2e/*.spec.ts` and even
+  `.specify/templates/design-audit.spec.ts` with "Playwright Test did not expect
+  `test.describe()` to be called here". The agnostic template now ships a
+  `test.exclude` covering `.specify/**`, `tests/design/**`, `tests/e2e/**`,
+  `e2e/**`, `.next/**`, report dirs.
+- **The visual gate waited for a port nothing listens on.** `playwright.design.config.ts`
+  defaulted to Vite's 5173 while `next dev` serves 3000, so Playwright spent 30 s
+  (then 180 s) and failed with "Timed out waiting … from config.webServer" — which
+  reads like a design mismatch. The port is now derived from the framework
+  (`package.json` dependency first, config file as fallback: Next/Nuxt 3000, Astro
+  4321, else 5173), and the readiness timeout is 180 s, overridable with
+  `PLAYWRIGHT_WEB_SERVER_TIMEOUT`.
+- **A skipped bundle gate wrote no evidence, so `[verify:bundle]` could never tick.**
+  `next build` writes `.next/`, the gate looked for `dist/`, skipped, and the run
+  stalled on one underived checkbox. It now resolves `.next/static`,
+  `.output/public`, `.svelte-kit/output/client`, `build` and `out` before skipping
+  (measured on the real Next app: 577 KB total, largest chunk 223 KB — passes).
+
 ## [2.2.11] - 2026-12-01
 
 ### Fixed

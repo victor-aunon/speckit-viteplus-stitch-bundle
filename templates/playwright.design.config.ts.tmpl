@@ -29,7 +29,33 @@ const A11Y_SPECS = fs.existsSync(A11Y_DIR)
   ? fs.readdirSync(A11Y_DIR).filter((entry) => entry.endsWith('.spec.ts')).length
   : 0;
 
-const APP_PORT = process.env.PLAYWRIGHT_PORT || process.env.PORT || '5173';
+// The port is NOT universal: Vite serves 5173, Next serves 3000, Nuxt 3000, Astro
+// 4321. Hardcoding 5173 made Playwright wait three minutes on a port where nothing
+// listens, then fail the visual gate with "Timed out waiting ... from
+// config.webServer" -- which reads like a design mismatch. A real Next run failed
+// four times that way while the app was up and healthy on 3000.
+const FRAMEWORK_DEV_PORT = (() => {
+  // The declared dependency is the fact: a Next project needs no `next.config.*`
+  // (a real one had none, and file sniffing therefore fell through to Vite's 5173).
+  try {
+    const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
+    const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+    if (deps.next) return '3000';
+    if (deps.nuxt) return '3000';
+    if (deps.astro) return '4321';
+  } catch {
+    // No manifest or unreadable: fall through to the file heuristics.
+  }
+  const nextConfigs = ['next.config.js', 'next.config.mjs', 'next.config.ts', 'next.config.cjs'];
+  const nuxtConfigs = ['nuxt.config.js', 'nuxt.config.ts', 'nuxt.config.mjs'];
+  const astroConfigs = ['astro.config.js', 'astro.config.mjs', 'astro.config.ts'];
+  if (nextConfigs.some((file) => fs.existsSync(file))) return '3000';
+  if (nuxtConfigs.some((file) => fs.existsSync(file))) return '3000';
+  if (astroConfigs.some((file) => fs.existsSync(file))) return '4321';
+  return '5173';
+})();
+const APP_PORT =
+  process.env.PLAYWRIGHT_PORT || process.env.PORT || FRAMEWORK_DEV_PORT;
 const BASE_URL = process.env.PLAYWRIGHT_TEST_BASE_URL || `http://localhost:${APP_PORT}`;
 
 export default defineConfig({
@@ -81,9 +107,14 @@ export default defineConfig({
       : []),
   ],
   webServer: {
+    // A cold dev server compiles on first request. `next dev` routinely needs more
+    // than 30 s, and Playwright then fails the WHOLE visual gate with "Timed out
+    // waiting 30000ms from config.webServer" -- which reads like a design mismatch
+    // and is not one. A real Next run failed that way four times in a row while the
+    // design was fine. Three minutes by default, overridable for slower machines.
     command: process.env.PLAYWRIGHT_DEV_COMMAND || 'vp run dev || npm run dev',
     url: BASE_URL,
     reuseExistingServer: !process.env.CI,
-    timeout: 30000,
+    timeout: Number(process.env.PLAYWRIGHT_WEB_SERVER_TIMEOUT ?? 180000),
   },
 });

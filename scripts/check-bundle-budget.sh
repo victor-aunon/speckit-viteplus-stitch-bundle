@@ -334,6 +334,21 @@ if [ "$SKIP_BUILD" = false ]; then
   fi
 fi
 
+# A skipped gate writes no evidence, and the task ledger derives `[verify:bundle]`
+# from that evidence -- so "skipped" means the task can never be ticked and the run
+# can never complete. That is exactly what happened to a Next.js run: `next build`
+# writes `.next/`, this gate looked for `dist/`, and the feature stalled on one
+# underived checkbox. Resolve the framework's output directory before giving up.
+if [ ! -d "$DIST_DIR" ]; then
+  for candidate in .next/static .output/public .svelte-kit/output/client build out; do
+    if [ -d "$candidate" ]; then
+      echo "ℹ️  Framework output directory detected: $candidate (instead of $DIST_DIR)"
+      DIST_DIR="$candidate"
+      break
+    fi
+  done
+fi
+
 if [ ! -d "$DIST_DIR" ]; then
   echo "ℹ️  No distribution directory ($DIST_DIR) found."
   echo "ℹ️  Skipping bundle budget verification."

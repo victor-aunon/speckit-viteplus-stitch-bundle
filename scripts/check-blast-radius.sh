@@ -316,7 +316,35 @@ if [ "$CHECK_SCOPE" = true ] || [ "$CHECK_BREAKER" = false ]; then
     "src/main.*"
     "src/App.*"
     "src/index.*"
+    # Next.js app shell. The Vite entries above exist because the entry module and
+    # the global stylesheet live at the app root and any feature may need to wire
+    # itself into them. Next has the same files with different names, and without
+    # them EVERY Next feature trips blast radius the moment it touches the root
+    # layout, the home page or the global stylesheet -- a real run reported four
+    # such "violations" that no repair window could fix.
+    "src/app/layout.*"
+    "src/app/page.*"
+    "src/app/globals.css"
+    "app/layout.*"
+    "app/page.*"
+    "app/globals.css"
   )
+
+  # A file is in scope when it lives under ANY of the declared scopes.
+  is_in_scope_path() {
+    local candidate="$1" scope
+    local scopes=()
+    IFS=',' read -r -a scopes <<< "$SCOPE_DIR"
+    for scope in "${scopes[@]}"; do
+      scope="${scope#"${scope%%[![:space:]]*}"}"
+      scope="${scope%"${scope##*[![:space:]]}"}"
+      [ -n "$scope" ] || continue
+      if [[ "$candidate" == "$scope"* ]]; then
+        return 0
+      fi
+    done
+    return 1
+  }
 
   is_shared_scope_path() {
     local candidate="$1"
@@ -340,10 +368,17 @@ if [ "$CHECK_SCOPE" = true ] || [ "$CHECK_BREAKER" = false ]; then
       fi
     done
 
-    # Check feature scope if specified
+    # Check feature scope if specified.
+    #
+    # `--scope` accepts a COMMA-SEPARATED list because a plan can legitimately
+    # declare a hybrid layout: a Next.js App Router delivery layer under
+    # `src/app/pricing` plus a Clean Architecture slice under
+    # `src/features/pricing-tier-selector`. With a single-valued scope, half of
+    # that feature is "outside" by construction, every file in the other half is a
+    # violation, and no repair window can fix it -- a real run died there with 19
+    # violations while the plan and tasks declared both directories.
     if [ -n "$SCOPE_DIR" ]; then
-      # Only restrict application source files under src/
-      if [[ "$file" == src/* ]] && [[ "$file" != "$SCOPE_DIR"* ]] && ! is_shared_scope_path "$file"; then
+      if [[ "$file" == src/* ]] && ! is_in_scope_path "$file" && ! is_shared_scope_path "$file"; then
         echo "❌ [BLAST RADIUS VIOLATION]: File '$file' is outside target feature scope '$SCOPE_DIR'."
         VIOLATIONS=$((VIOLATIONS + 1))
       fi
