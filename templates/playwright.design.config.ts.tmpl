@@ -114,7 +114,11 @@ export default defineConfig({
     // design was fine. Three minutes by default, overridable for slower machines.
     command: process.env.PLAYWRIGHT_DEV_COMMAND || 'vp run dev || npm run dev',
     url: BASE_URL,
-    reuseExistingServer: !process.env.CI,
+    // Never adopt a server this gate did not start. Reusing one meant a leftover dev
+    // server -- or an unrelated app -- was compared against the design master, and
+    // the verdict was about the wrong application. `verify-stitch-design.sh` checks
+    // the port is free first and tells you how to release it.
+    reuseExistingServer: false,
     timeout: Number(process.env.PLAYWRIGHT_WEB_SERVER_TIMEOUT ?? 180000),
   },
 });

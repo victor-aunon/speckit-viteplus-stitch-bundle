@@ -207,6 +207,52 @@ write_evidence() {
   fi
 }
 
+# The gate never grades a server it did not start.
+#
+# `webServer` used to run with `reuseExistingServer: !CI`, so a leftover dev server
+# -- or a foreign app -- answering on the default port was adopted and compared
+# against the design master: the verdict was about the wrong app. And when the port
+# is busy, Vite silently moves ("Port 5173 is in use, trying another one... 5174")
+# while Playwright keeps polling 5173, so the tests ran against the intruder or the
+# run timed out looking like a design mismatch. Fail fast, with the remedy.
+if [ "$TOKENS_ONLY" != true ]; then
+  VISUAL_PORT=""
+  if [ -n "${PLAYWRIGHT_TEST_BASE_URL:-}" ]; then
+    VISUAL_PORT="$(printf '%s' "$PLAYWRIGHT_TEST_BASE_URL" | sed -nE 's#^[a-z]+://[^:/]+:([0-9]+).*#\1#p')"
+  fi
+  if [ -z "$VISUAL_PORT" ]; then
+    VISUAL_PORT="${PLAYWRIGHT_PORT:-${PORT:-}}"
+  fi
+  if [ -z "$VISUAL_PORT" ] && command -v node >/dev/null 2>&1; then
+    # Same rule as playwright.design.config.ts: the declared dependency is the fact.
+    VISUAL_PORT="$(node -e '
+      const fs = require("fs");
+      try {
+        const pkg = JSON.parse(fs.readFileSync("package.json", "utf8"));
+        const deps = { ...(pkg.dependencies || {}), ...(pkg.devDependencies || {}) };
+        if (deps.next || deps.nuxt) { console.log("3000"); process.exit(0); }
+        if (deps.astro) { console.log("4321"); process.exit(0); }
+      } catch {}
+      console.log("5173");
+    ' 2>/dev/null || echo 5173)"
+  fi
+  VISUAL_PORT="${VISUAL_PORT:-5173}"
+
+  if command -v lsof >/dev/null 2>&1 && lsof -nP -iTCP:"$VISUAL_PORT" -sTCP:LISTEN >/dev/null 2>&1; then
+    echo ""
+    echo "❌ [VISUAL GATE ERROR]: port $VISUAL_PORT is already in use by another process."
+    echo "   This gate never grades a server it did not start: a leftover dev server or a"
+    echo "   foreign app on that port would be compared against the design master, and the"
+    echo "   verdict would be about the wrong application."
+    echo "   Release it and re-run:"
+    echo "     lsof -ti tcp:$VISUAL_PORT | xargs kill"
+    echo "   Or point the gate at a free port:"
+    echo "     PLAYWRIGHT_PORT=<free port> bash .specify/scripts/bash/verify-stitch-design.sh"
+    emit_gate_telemetry "failed" 2
+    exit 2
+  fi
+fi
+
 echo "======================================================================"
 echo "[VISUAL GATE] Starting Playwright Stitch visual validation"
 echo "======================================================================"

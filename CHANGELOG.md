@@ -8,6 +8,26 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.13] - 2026-12-01
+
+### Fixed
+
+- **The visual gate could grade an application it did not start.** `webServer` ran
+  with `reuseExistingServer: !CI`, so a leftover dev server — or an unrelated app —
+  answering on the default port was adopted and compared against the design master;
+  the verdict was about the wrong application. When the port is busy, the framework
+  does not even fail loudly: verified live, `npx vite` prints "Port 5173 is in use,
+  trying another one..." and serves **5174** while Playwright keeps polling 5173, so
+  the tests hit the intruder or the run times out with "Timed out waiting … from
+  config.webServer" — which reads like a design mismatch.
+
+  `verify-stitch-design.sh` now resolves the port (URL, `PLAYWRIGHT_PORT`, `PORT`,
+  then the framework default) and **fails fast with exit 2** when something is
+  already listening, naming the remedy (`lsof -ti tcp:<port> | xargs kill`) and the
+  escape hatch (`PLAYWRIGHT_PORT=<free port>`). `reuseExistingServer` is `false` in
+  all configs, so a server is never adopted. This is the rule
+  `check-dev-entrypoint.sh` already applied; the visual gate now agrees with it.
+
 ## [2.2.12] - 2026-12-01
 
 ### Fixed

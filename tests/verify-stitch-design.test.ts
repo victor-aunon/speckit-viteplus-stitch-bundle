@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
+import net from 'node:net';
+import os from 'node:os';
 import { runBash } from './helpers/bash';
 import { removeDir } from './helpers/fs';
 
@@ -179,5 +181,39 @@ describe('verify-stitch-design.sh and templates', () => {
     } finally {
       removeDir(featureDir);
     }
+  });
+
+  it('refuses to grade a server it did not start (busy port)', () => {
+    // `reuseExistingServer` used to adopt whatever answered on the port, and Vite
+    // silently moves to the next port when it is busy, so the audit could compare
+    // a FOREIGN app against the design master. Verified live: with 5173 occupied,
+    // `npx vite` prints "Port 5173 is in use, trying another one... 5174".
+    const server = net.createServer();
+    const port = 5300 + Math.floor(Math.random() * 200);
+    return new Promise<void>((resolve, reject) => {
+      server.once('error', reject);
+      server.listen(port, '127.0.0.1', () => {
+        try {
+          let status = 0;
+          let stderr = '';
+          try {
+            runBash(scriptPath, [], {
+              cwd: fs.mkdtempSync(path.join(os.tmpdir(), 'visual-port-')),
+              stdio: 'pipe',
+              env: { ...process.env, PLAYWRIGHT_PORT: String(port) },
+            });
+          } catch (error: any) {
+            status = typeof error.status === 'number' ? error.status : 1;
+            stderr = String(error.stderr ?? '') + String(error.stdout ?? '');
+          }
+          expect(status).toBe(2);
+          expect(stderr).toContain('is already in use by another process');
+          expect(stderr).toContain(`lsof -ti tcp:${port}`);
+          resolve();
+        } finally {
+          server.close();
+        }
+      });
+    });
   });
 });
