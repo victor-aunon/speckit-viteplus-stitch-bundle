@@ -65,6 +65,18 @@ describe('design audit flexibility', () => {
     expect(audit).toMatch(/tolerance: \{ \.\.\.\(base\.tolerance \|\| \{\}\)/);
   });
 
+  it('reports the pixel ratio, not only the size delta', () => {
+    // A real run was reported as "2 px off" while the two renders were different
+    // designs: 1030 vs 1032 tall, a quarter of the pixels different. The size guard
+    // fired first and hid the bigger number.
+    expect(audit).toContain('of all image pixels are different');
+    expect(audit).toContain('pixelNote');
+    expect(audit).toContain('limits:');
+    // And the tolerated path still exists, so nothing falls through silently.
+    expect(audit).toContain('[DESIGN-AUDIT] warning:');
+    expect(audit).toMatch(/if \(onMismatch === 'fail'\) \{/);
+  });
+
   it('never tolerates a structural (size) difference, whatever the policy', () => {
     // A tolerated mismatch may absorb antialiasing; it must not absorb missing or
     // extra content. Real numbers from a Next run that was wrongly tolerated:

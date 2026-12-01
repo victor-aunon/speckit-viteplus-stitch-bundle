@@ -8,6 +8,22 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.17] - 2026-12-01
+
+### Fixed
+
+- **A mismatch report could show only the size delta and hide the real gap.** A
+  real run was reported as *"layout does not match … expected 1440x1032, rendered
+  1440x1030"* — 2 px — while the two renders were **different designs**: different
+  eyebrow, headline copy, toggle, card surfaces, badges, CTA styles and feature
+  copy. Playwright does not diff pixels when the dimensions differ, so the size
+  guard fired on the only number available and said nothing about the rest.
+
+  The error now reports everything that was measured — `size: …`, `pixels: X%` or
+  `pixels: not compared (the dimensions differ, so content differs)`, and
+  `limits: …` — in one line, and the tolerated path keeps the same detail in its
+  warning. A number that hides the bigger number is worse than no number.
+
 ## [2.2.16] - 2026-12-01
 
 ### Added
