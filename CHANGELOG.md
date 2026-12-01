@@ -8,6 +8,31 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
 one-file change plus this changelog.
 
+## [2.2.15] - 2026-12-01
+
+### Added
+
+- **`reopen-repair.sh`: the sanctioned way to reopen a finished run.** A run can
+  reach `completed` with a verdict of `pass` and then have a gate invalidated —
+  a stricter rule lands, a flaky check is re-run, an audit is repeated with better
+  evidence. `resume` refuses (`completed` is terminal), the ledger still shows the
+  derived tick, and the old `verification.json` is still on disk ready to certify
+  code nobody audited. Doing this by hand is four steps in the right order, and
+  that is exactly the kind of sequence a human gets wrong at 23:00.
+
+  The script refuses a run that is still `running` and a run whose evidence is all
+  green (nothing to repair), then:
+
+  1. reconciles the task ledger so derived ticks match the evidence again;
+  2. moves `verification.json` and `VERIFICATION_REPORT.md` aside as
+     `.stale-<timestamp>` (kept for audit, unable to certify);
+  3. rewinds `state.json` to `repair_gates` with a timestamped backup;
+  4. prints the two commands that follow (`--reset --source=human`, `resume`).
+
+  It reads evidence and never writes it, supports `--dry-run`, `--run`, `--step`
+  and `--feature-dir`, and ships in the installer. `tests/reopen-repair.test.ts`
+  pins both refusals and all three effects.
+
 ## [2.2.14] - 2026-12-01
 
 ### Fixed

@@ -147,6 +147,7 @@ cp "$BUNDLE_ROOT/scripts/reconcile-task-ledger.sh" "$SPECIFY_DIR/scripts/bash/re
 # The only legitimate writer of an untagged tasks.md checkbox.
 cp "$BUNDLE_ROOT/scripts/mark-task-done.sh" "$SPECIFY_DIR/scripts/bash/mark-task-done.sh"
 cp "$BUNDLE_ROOT/scripts/repair-loop-guard.sh" "$SPECIFY_DIR/scripts/bash/repair-loop-guard.sh"
+cp "$BUNDLE_ROOT/scripts/reopen-repair.sh" "$SPECIFY_DIR/scripts/bash/reopen-repair.sh"
 cp "$BUNDLE_ROOT/scripts/design-seal.sh" "$SPECIFY_DIR/scripts/bash/design-seal.sh"
 # Operator tooling rather than a gate — nothing in the workflow calls it — but it
 # is still installed and preflighted, because `check-bundle-preflight.sh` requires
@@ -170,6 +171,7 @@ chmod +x "$SPECIFY_DIR/scripts/bash/check-bundle-preflight.sh"
 chmod +x "$SPECIFY_DIR/scripts/bash/reconcile-task-ledger.sh"
 chmod +x "$SPECIFY_DIR/scripts/bash/mark-task-done.sh"
 chmod +x "$SPECIFY_DIR/scripts/bash/repair-loop-guard.sh"
+chmod +x "$SPECIFY_DIR/scripts/bash/reopen-repair.sh"
 chmod +x "$SPECIFY_DIR/scripts/bash/design-seal.sh"
 chmod +x "$SPECIFY_DIR/scripts/bash/watch-run.sh"
 
