@@ -36,6 +36,7 @@ export const SHIPPED_SCRIPTS = Object.freeze([
   'check-tasks-complete.sh',
   'check-verification-verdict.sh',
   'bootstrap-project-env.sh',
+  'build-repair-brief.sh',
   'check-design-artifacts.sh',
   'check-dev-entrypoint.sh',
   'check-bundle-preflight.sh',
@@ -51,6 +52,7 @@ export const SHIPPED_SCRIPTS = Object.freeze([
 export const SHIPPED_MODULES = Object.freeze([
   'gate-shared.mjs',
   'bootstrap-project-env.mjs',
+  'build-repair-brief.mjs',
   'check-blast-radius.mjs',
   'check-bundle-budget.mjs',
   'check-contracts.mjs',

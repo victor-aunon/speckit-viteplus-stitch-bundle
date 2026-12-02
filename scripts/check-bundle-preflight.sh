@@ -59,6 +59,7 @@ done
 # this list drifts from what the workflow actually calls.
 REQUIRED_SCRIPTS=(
   bootstrap-project-env.sh
+  build-repair-brief.sh
   check-blast-radius.sh
   check-bundle-budget.sh
   check-contracts.sh
@@ -91,6 +92,7 @@ REQUIRED_SCRIPTS=(
 REQUIRED_MODULES=(
   gate-shared.mjs
   bootstrap-project-env.mjs
+  build-repair-brief.mjs
   check-blast-radius.mjs
   check-bundle-budget.mjs
   check-contracts.mjs

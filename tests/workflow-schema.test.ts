@@ -150,10 +150,15 @@ describe('Workflow YAML Schema Validation', () => {
     expect(repairAgent.prompt).toContain('AUTONOMOUS REPAIR');
     expect(repairAgent.prompt).toContain('--allow-no-tests');
     expect(repairAgent.prompt).toContain('NEVER edit');
+    expect(repairAgent.prompt).toContain('steps.build_repair_brief.output.stdout');
     // A UI gate failure caused by missing designs must be repaired by producing
-    // the artifacts, not by disabling the gate.
-    expect(repairAgent.prompt).toContain('MISSING DESIGN ARTIFACTS');
-    expect(repairAgent.prompt).toContain('wireframe HTML');
+    // the artifacts (injected dynamically by build-repair-brief.mjs), not by disabling the gate.
+    const briefModule = fs.readFileSync(
+      path.resolve(__dirname, '../scripts/build-repair-brief.mjs'),
+      'utf8'
+    );
+    expect(briefModule).toContain('MISSING DESIGN ARTIFACTS');
+    expect(briefModule).toContain('wireframe HTML');
 
     // Recheck steps must propagate their exit code, otherwise the loop condition
     // can never observe a failure (the bug in the previous single-pass loop).
