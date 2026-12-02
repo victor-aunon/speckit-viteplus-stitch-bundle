@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import yaml from 'yaml';
+import { buildRepairBrief } from '../scripts/build-repair-brief.mjs';
 
 /**
  * The workflow engine substitutes `{{ ... }}` and nothing else. `{% if %}` /
@@ -86,11 +87,10 @@ describe('workflow templates', () => {
     expect(offenders).toEqual([]);
   });
 
-  it('tells the repair agent that the design master is the reference', () => {
+  it('tells the repair agent that the design master is the reference via dynamic brief', () => {
     // Without this, a repair window gets the gate's error and has no rule that says
-    // "designs/<screen>.html is what you must match". A real run produced a
-    // different design -- different headline, eyebrow, card surfaces, CTA styles --
-    // and nothing in the prompt framed that as a mismatch.
+    // "designs/<screen>.html is what you must match". Dynamically injected by
+    // `build_repair_brief` so non-UI or non-visual failures do not carry UI bloat.
     const wf = yaml.parse(fs.readFileSync(workflowPath, 'utf8'));
     const findById = (steps: any[], id: string): any => {
       for (const step of steps ?? []) {
@@ -102,12 +102,19 @@ describe('workflow templates', () => {
       }
       return undefined;
     };
+    const briefStep = findById(wf.steps, 'build_repair_brief');
+    expect(briefStep).toBeDefined();
+    expect(briefStep.run).toContain('build-repair-brief.sh');
+
     const prompt: string = findById(wf.steps, 'repair_agent').prompt;
-    expect(prompt).toContain('VISUAL MISMATCH');
-    expect(prompt).toContain('IS the reference, not a suggestion');
-    expect(prompt).toContain('render-design-goldens.mjs');
-    expect(prompt).toContain('error-context.md');
-    expect(prompt).toContain('NEVER edit `designs/**`');
+    expect(prompt).toContain('{{ steps.build_repair_brief.output.stdout }}');
+
+    const renderedUiBrief = buildRepairBrief({ hasUi: true });
+    expect(renderedUiBrief).toContain('VISUAL MISMATCH');
+    expect(renderedUiBrief).toContain('IS the reference, not a suggestion');
+    expect(renderedUiBrief).toContain('render-design-goldens.mjs');
+    expect(renderedUiBrief).toContain('error-context.md');
+    expect(renderedUiBrief).toContain('NEVER edit `designs/**`');
   });
 
   it('writes the design wireframes before the first MCP call', () => {

@@ -28,14 +28,16 @@
 
 ---
 
-### Paso 2: Prompt de reparación dinámico basado en evidencia
+### Paso 2: Prompt de reparación dinámico basado en evidencia *(Completado en `refactor/mjs-gate-core`)*
 
 - **Qué resuelve:**
-  - Corta el *prompt accretion* y el efecto *Lost in the Middle* en `repair_agent` (`workflow.yml`), que hoy inyecta ~100 líneas con todas las casuísticas históricas a la vez (UI, API headless, dependencias, selectores fantasma, mismatch visual, ledger de tareas) en cada intento.
-  - Mejora la adherencia de modelos rápidos/económicos (`implement_model`) al entregarles únicamente el protocolo correspondiente a los gates que realmente fallaron en esa ventana.
-- **Enfoque propuesto:**
-  - Añadir un paso determinista previo a `repair_agent` (ej. `build-repair-brief.mjs`) que lea `specs/<feature>/evidence/*.json`, identifique los checks en `failed` y emita solo las cláusulas aplicables y el tail exacto del fallo.
-- **Tradeoff:** Añade un pequeño paso determinista al bucle `repair_gates`, pero sin coste de tokens y con reducción neta del prompt enviado al agente.
+  - Corta el *prompt accretion* y el efecto *Lost in the Middle* en `repair_agent` (`workflow.yml`), que antes inyectaba ~100 líneas con todas las casuísticas históricas a la vez (UI, API headless, dependencias, selectores fantasma, mismatch visual, ledger de tareas) en cada intento.
+  - Mejora la adherencia de modelos rápidos/económicos (`implement_model`) al entregarles el directorio activo ya resuelto, los gates ya en verde que no deben romper, el tail exacto de fallo y únicamente las cláusulas del playbook aplicables a los gates en `failed` y al perfil (`has_ui`).
+- **Implementación realizada:**
+  - Creado `scripts/build-repair-brief.mjs` + wrapper `scripts/build-repair-brief.sh` (registrados en `install-bundle.mjs` y `check-bundle-preflight.sh`).
+  - Añadido el paso determinista `build_repair_brief` previo a `repair_agent` dentro de `repair_gates_loop` en `workflows/viteplus-stitch/workflow.yml`, reduciendo el prompt estático a las reglas universales e interpolando `{{ steps.build_repair_brief.output.stdout }}`.
+  - Cubierto con suite dedicada `tests/build-repair-brief.test.ts` validando aislamiento UI vs headless, extracción de tails/tareas pendientes y modo fallback seguro.
+- **Tradeoff:** Añade un pequeño paso determinista (~20ms en Node) al bucle `repair_gates`, con cero coste de tokens y una reducción drástica del ruido enviado al agente.
 
 ---
 
