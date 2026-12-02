@@ -1,0 +1,82 @@
+# v3 Harness Evolution Roadmap & Step 1 Implementation Plan
+
+**Goal:** Evolucionar el arnés determinista de `viteplus-stitch` hacia una arquitectura más mantenible, rápida y resistente al *prompt bloat*, manteniendo intactas todas las garantías anti-cheating, contratos de CLI y compatibilidad hacia atrás con Spec Kit.
+
+**Contexto:** El análisis arquitectónico sobre `v2.2.18` (~13.1k líneas entre Bash, YAML y plantillas) identificó que las mayores fortalezas del proyecto residen en sus contratos verificables por máquina (`evidence/*.json`, `mark-task-done.sh`, `repair-loop-guard.sh`, `check-blast-radius.sh`), mientras que sus mayores cuellos de botella operativos son la deuda acumulada en Bash + `node -e` inline, los parches alrededor del motor de expresiones de Spec Kit, el crecimiento de prompts monolíticos de reparación y la re-ejecución redundante de gates pesados.
+
+---
+
+## Hoja de Ruta General (4 Pasos)
+
+### Paso 1: Migrar el núcleo lógico de `.sh` a módulos `.mjs` (Node nativo, cero build) *(En curso en `refactor/mjs-gate-core`)*
+
+- **Qué resuelve:**
+  - Elimina miles de líneas de Bash frágil y bloques `node -e '...'` embebidos donde una comilla simple o una diferencia entre GNU/BSD `sed`/`awk` rompe la ejecución en caliente.
+  - Centraliza constantes y utilidades críticas (`PROTECTED_PATTERNS`, `SHARED_SCOPE_PATTERNS`, resolución de raíz Git, autodetección de `FEATURE_DIR`, escritura append-only de `evidence/*.json` + `*.history.jsonl`, detección de framework y perfil) en una única fuente de verdad (`scripts/gate-shared.mjs`).
+  - Permite testear unitariamente la lógica interna desde Vitest con `import` directo en milisegundos, en lugar de levantar decenas de subprocesos `bash` + `node`.
+  - Mejora la portabilidad real en Windows sin depender de matices de Git Bash/WSL para parsing y reglas de negocio.
+- **Diseño y alcance inicial:**
+  - Conservar los archivos `.sh` como wrappers ligeros compatibles con `workflow.yml`, `extensions.yml` y proyectos ya instalados.
+  - Conservar el bootstrap remoto puro en `scripts/install.sh` (para que `curl ... | bash` y `--zip` descarguen/desempaqueten el bundle antes de invocar Node) delegando toda la instalación local e idempotencia a `scripts/install-bundle.mjs`.
+  - Migrar primero el núcleo compartido y los tres scripts de mayor impacto y tamaño:
+    1. `scripts/gate-shared.mjs` (constantes y primitivas compartidas)
+    2. `scripts/check-blast-radius.mjs` + wrapper `scripts/check-blast-radius.sh`
+    3. `scripts/check-quality-gate.mjs` + wrapper `scripts/check-quality-gate.sh`
+    4. `scripts/install-bundle.mjs` + wrapper `scripts/install.sh`
+  - Registrar los nuevos módulos requeridos en tiempo de ejecución dentro de `REQUIRED_MODULES` en `scripts/check-bundle-preflight.sh` y distribuirlos desde el instalador hacia `.specify/scripts/bash/`.
+- **Tradeoff:** Esfuerzo inicial de migración incremental; conviene migrar por lotes verificados por la suite E2E existente antes de abordar el resto de scripts secundarios (`verify-stitch-design.sh`, `check-dev-entrypoint.sh`, `emit-telemetry.sh`, etc.).
+
+---
+
+### Paso 2: Prompt de reparación dinámico basado en evidencia
+
+- **Qué resuelve:**
+  - Corta el *prompt accretion* y el efecto *Lost in the Middle* en `repair_agent` (`workflow.yml`), que hoy inyecta ~100 líneas con todas las casuísticas históricas a la vez (UI, API headless, dependencias, selectores fantasma, mismatch visual, ledger de tareas) en cada intento.
+  - Mejora la adherencia de modelos rápidos/económicos (`implement_model`) al entregarles únicamente el protocolo correspondiente a los gates que realmente fallaron en esa ventana.
+- **Enfoque propuesto:**
+  - Añadir un paso determinista previo a `repair_agent` (ej. `build-repair-brief.mjs`) que lea `specs/<feature>/evidence/*.json`, identifique los checks en `failed` y emita solo las cláusulas aplicables y el tail exacto del fallo.
+- **Tradeoff:** Añade un pequeño paso determinista al bucle `repair_gates`, pero sin coste de tokens y con reducción neta del prompt enviado al agente.
+
+---
+
+### Paso 3: Caché de gates por fingerprint de árbol
+
+- **Qué resuelve:**
+  - Elimina la triple ejecución de builds, suites de test y Playwright sobre exactamente el mismo árbol de código entre:
+    1. Hooks `after_implement` en `.specify/extensions.yml`
+    2. Pasos `gate_quality` / `gate_bundle` / `gate_contracts` / `gate_visual_check` en `workflow.yml`
+    3. Re-ejecución independiente en `verify` (`AUDITOR.md`)
+- **Enfoque propuesto:**
+  - Incluir en cada artefacto `evidence/<gate>.json` un `tree_fingerprint` calculado sobre el árbol efectivo (`git status` + hash de contenido de archivos tracked/untracked + hash de `package-lock.json` y flags relevantes).
+  - Si un gate se invoca sin cambios en el `tree_fingerprint` ni en sus parámetros de alcance (`--scope`, `--require-ui`, etc.), reutilizar el veredicto verificado (salvo `--no-cache` explícito si un humano fuerza re-ejecución).
+- **Tradeoff:** Requiere una invalidación impecable ante cambios de variables de entorno, dependencias instaladas o servidores externos en `gate_runtime`.
+
+---
+
+### Paso 4: Fijar `FEATURE_DIR` explícitamente al inicio del run
+
+- **Qué resuelve:**
+  - Elimina el fallback silencioso `find specs -mindepth 1 -maxdepth 1 -type d | sort -r | head -n 1` repartido por scripts y pasos del workflow, que asume numeración secuencial monotónica y apunta a la feature equivocada en repositorios multi-feature o ramas paralelas.
+- **Enfoque propuesto:**
+  - Resolver y persistir la feature activa tras `specify` / `audit-spec` en estado local del run (y propagar `SPECIFY_FEATURE_DIR`), fallando explícitamente con un diagnóstico accionable cuando haya ambigüedad real y ningún input lo desambigüe.
+- **Tradeoff:** Exige que ejecuciones manuales de scripts en repositorios con múltiples carpetas bajo `specs/` pasen `--feature-dir` o tengan activa la sesión/feature correspondiente.
+
+---
+
+## Plan de Ejecución Detallado — Paso 1
+
+### Restricciones Globales (Innegociables)
+
+- Cero debilitamiento de reglas de calidad, anti-tampering, blast radius o conteo de tests ejecutados.
+- Compatibilidad 100% con invocaciones existentes (`bash .specify/scripts/bash/check-quality-gate.sh ...`, `bash .specify/scripts/bash/check-blast-radius.sh ...`, `bash scripts/install.sh ...` y `curl ... | bash`).
+- Mantener paridad exacta de códigos de salida (`0`, `1`, `2`), mensajes clave esperados por operadores/tests y formato de `evidence/*.json` + `*.history.jsonl` (incluyendo salto de línea final requerido por Oxfmt).
+- Sincronización estricta entre `scripts/install.sh` / `scripts/install-bundle.mjs` y `scripts/check-bundle-preflight.sh` (`REQUIRED_MODULES`).
+
+### Tareas de Implementación
+
+- [x] **Tarea 0:** Crear rama `refactor/mjs-gate-core` y documentar hoja de ruta v3.
+- [x] **Tarea 1:** Crear `scripts/gate-shared.mjs` con `PROTECTED_PATTERNS`, `SHARED_SCOPE_PATTERNS`, resolución de proyecto/Git, escritura append-only de evidencias y detección de framework/perfil, más suite unitaria `tests/gate-shared.test.ts`.
+- [x] **Tarea 2:** Migrar `check-blast-radius` a `scripts/check-blast-radius.mjs` dejando `scripts/check-blast-radius.sh` como wrapper ligero; validar `tests/check-blast-radius.test.ts`, `tests/bootstrap-tooling-invariant.test.ts` y `tests/gate-integrity.test.ts`.
+- [x] **Tarea 3:** Migrar `check-quality-gate` a `scripts/check-quality-gate.mjs` dejando `scripts/check-quality-gate.sh` como wrapper ligero; actualizar tests acoplados a sintaxis Bash interna y validar `tests/check-quality-gate.test.ts` y `tests/gate-protected-formatting.test.ts`.
+- [x] **Tarea 4:** Extraer la lógica local de `scripts/install.sh` a `scripts/install-bundle.mjs` preservando la descarga remota (`--zip`, `--release`, `curl | bash`) en Bash; actualizar `scripts/check-bundle-preflight.sh` y validar `tests/install-e2e.test.ts`, `tests/check-bundle-preflight.test.ts`, `tests/workflow-integrity.test.ts` y `tests/manifest.test.ts`.
+- [x] **Tarea 5:** Verificación integral con Vitest sobre toda la suite y registro arquitectónico en Engram.
