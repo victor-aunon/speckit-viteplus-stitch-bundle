@@ -100,6 +100,14 @@ describe('bootstrap leaves no tooling of its own uncommitted (all profiles)', ()
       const scriptsDir = path.join(dir, '.specify/scripts/bash');
       fs.mkdirSync(scriptsDir, { recursive: true });
       fs.copyFileSync(blastRadiusScript, path.join(scriptsDir, 'check-blast-radius.sh'));
+      fs.copyFileSync(
+        path.join(root, 'scripts/check-blast-radius.mjs'),
+        path.join(scriptsDir, 'check-blast-radius.mjs')
+      );
+      fs.copyFileSync(
+        path.join(root, 'scripts/gate-shared.mjs'),
+        path.join(scriptsDir, 'gate-shared.mjs')
+      );
       fs.cpSync(templatesDir, path.join(dir, '.specify/templates'), { recursive: true });
 
       fs.writeFileSync(

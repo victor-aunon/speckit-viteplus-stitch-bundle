@@ -138,10 +138,10 @@ describe('check-blast-radius.sh', () => {
     expect(fs.readFileSync(stateFile, 'utf8')).toBe('0');
   });
 
-  it('check-quality-gate.sh should integrate check-blast-radius.sh', () => {
-    const qgPath = path.resolve(__dirname, '../scripts/check-quality-gate.sh');
-    const content = fs.readFileSync(qgPath, 'utf8');
-    expect(content).toContain('check-blast-radius.sh');
+  it('check-quality-gate should integrate check-blast-radius', () => {
+    const qgModulePath = path.resolve(__dirname, '../scripts/check-quality-gate.mjs');
+    const content = fs.readFileSync(qgModulePath, 'utf8');
+    expect(content).toContain('check-blast-radius.mjs');
     expect(content).toContain('--check-breaker');
     expect(content).toContain('--check-scope');
     expect(content).toContain('--record-failure');

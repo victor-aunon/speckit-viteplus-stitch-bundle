@@ -447,7 +447,7 @@ exit 0
      */
     const evidenceWriters = fs
       .readdirSync(scriptsDir)
-      .filter((name) => name.endsWith('.sh'))
+      .filter((name) => name.endsWith('.sh') || name.endsWith('.mjs'))
       .map((name) => ({ name, source: fs.readFileSync(path.join(scriptsDir, name), 'utf8') }))
       .filter((entry) => entry.source.includes('writeFileSync(outPath'));
 
@@ -460,7 +460,9 @@ exit 0
     it('never writes evidence JSON without a trailing newline', () => {
       const offenders = evidenceWriters
         .filter((entry) =>
-          /writeFileSync\(outPath,\s*JSON\.stringify\([^)]*\)\s*,\s*"utf8"\)/.test(entry.source)
+          /writeFileSync\(outPath,\s*JSON\.stringify\([^)]*\)\s*,\s*['"]utf8['"]\)/.test(
+            entry.source
+          )
         )
         .map((entry) => entry.name);
 
@@ -469,7 +471,9 @@ exit 0
 
     it('terminates the serialized payload with a newline', () => {
       for (const entry of evidenceWriters) {
-        expect(entry.source).toMatch(/JSON\.stringify\([^\n]*null, 2\)\s*\+\s*"\\n"/);
+        expect(entry.source, entry.name).toMatch(
+          /JSON\.stringify\([^\n]*null, 2\)\s*\+\s*['"]\\n['"]/
+        );
       }
     });
   });

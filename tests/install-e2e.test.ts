@@ -23,7 +23,8 @@ describe('Bundle Installer Script E2E', () => {
     // Neither defect is visible until a gate has already run, and both are
     // unrepairable from inside the repair loop, so the installer is the cheapest
     // place to say so out loud. The installer must NOT rewrite the file.
-    const source = fs.readFileSync(installScript, 'utf8');
+    const installModule = path.resolve(__dirname, '../scripts/install-bundle.mjs');
+    const source = fs.readFileSync(installModule, 'utf8');
     expect(source).toContain('declares no \\`ignorePatterns\\`');
     expect(source).toContain("from 'vite-plus'");
     expect(source).toContain('TS2769');

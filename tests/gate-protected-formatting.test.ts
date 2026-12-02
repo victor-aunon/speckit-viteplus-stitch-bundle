@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { PROTECTED_PATTERNS } from '../scripts/gate-shared.mjs';
+import { PROTECTED_PATTERNS as QUALITY_PROTECTED } from '../scripts/check-quality-gate.mjs';
 
 /**
  * The formatter must never ask for a file the anti-tampering gate forbids editing.
@@ -17,29 +19,18 @@ const root = path.resolve(__dirname, '..');
 const read = (relative: string): string =>
   fs.readFileSync(path.join(root, relative), 'utf8');
 
-/** Extract the quoted entries of a bash array literal by variable name. */
-function bashArray(source: string, name: string): string[] {
-  const start = source.indexOf(`${name}=(`);
-  expect(start, `${name}=() not found`).toBeGreaterThan(-1);
-  // Closing paren may be indented (`  )`), so look for it at line start.
-  const rest = source.slice(start);
-  const close = /\n\s*\)/.exec(rest);
-  expect(close, `${name} is not closed`).not.toBeNull();
-  const end = start + (close as RegExpExecArray).index;
-  return [...source.slice(start, end).matchAll(/"([^"]+)"/g)].map((match) => match[1]);
-}
-
 describe('protected tooling vs the formatter', () => {
-  const blastRadius = read('scripts/check-blast-radius.sh');
-  const qualityGate = read('scripts/check-quality-gate.sh');
+  const blastRadius = read('scripts/check-blast-radius.mjs');
+  const qualityGate = read('scripts/check-quality-gate.mjs');
 
-  it('keeps the quality gate mirror of PROTECTED_PATTERNS in sync', () => {
-    // check-quality-gate.sh cannot import the other script (it is executed, not
-    // sourced), so the list is mirrored. A drift here means the "unsatisfiable"
-    // diagnosis silently stops firing for the paths that moved.
-    expect(bashArray(qualityGate, 'PROTECTED_TOOLING_PATHS')).toEqual(
-      bashArray(blastRadius, 'PROTECTED_PATTERNS')
-    );
+  it('shares a single PROTECTED_PATTERNS source of truth across both gates', () => {
+    // Both gates import PROTECTED_PATTERNS from `./gate-shared.mjs` so drift is
+    // impossible by construction.
+    expect(blastRadius).toContain('PROTECTED_PATTERNS');
+    expect(blastRadius).toContain('./gate-shared.mjs');
+    expect(qualityGate).toContain('isProtectedPath');
+    expect(qualityGate).toContain('./gate-shared.mjs');
+    expect(QUALITY_PROTECTED).toBe(PROTECTED_PATTERNS);
   });
 
   it('excludes every protected tooling path from the formatter', () => {
@@ -84,11 +75,11 @@ describe('protected tooling vs the formatter', () => {
 
     // Already-installed projects keep their own `vite.config.ts`, so the gate has
     // to be able to resolve the same case without a reinstall.
-    expect(qualityGate).toContain('unformatted_docs_only');
-    // The message is composed from `AUTO_FORMAT_REASON`, so assert the two halves.
+    expect(qualityGate).toContain('unformattedDocsOnly');
+    // The message is composed from `autoFormatReason`, so assert the two halves.
     expect(qualityGate).toContain('Formatting-only failure');
-    expect(qualityGate).toContain('AUTO_FORMAT_REASON="documentation/manifest"');
-    expect(qualityGate).toContain('AUTO_FORMAT_REASON="formatting"');
+    expect(qualityGate).toContain("autoFormatReason = 'documentation/manifest'");
+    expect(qualityGate).toContain("autoFormatReason = 'formatting'");
   });
 
   it('names the dead end instead of prescribing --fix', () => {

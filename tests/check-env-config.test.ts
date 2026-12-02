@@ -7,7 +7,7 @@ import { removeDir } from './helpers/fs';
 
 const root = path.resolve(__dirname, '..');
 const scriptPath = path.join(root, 'scripts/check-env-config.sh');
-const qualityGatePath = path.join(root, 'scripts/check-quality-gate.sh');
+const qualityGatePath = path.join(root, 'scripts/check-quality-gate.mjs');
 
 function makeProject(files: Record<string, string>): string {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'env-gate-test-'));

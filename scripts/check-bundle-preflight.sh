@@ -89,6 +89,9 @@ REQUIRED_SCRIPTS=(
 
 # Node-executed helpers (not executable bits, but just as required).
 REQUIRED_MODULES=(
+  gate-shared.mjs
+  check-blast-radius.mjs
+  check-quality-gate.mjs
   reconcile-package-manifest.mjs
   render-design-goldens.mjs
 )

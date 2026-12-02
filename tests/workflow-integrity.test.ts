@@ -53,10 +53,10 @@ describe('workflow integrity', () => {
 
   it('references only scripts that exist and are shipped by the installer', () => {
     expect(scriptRefs.size).toBeGreaterThan(5);
-    const installer = fs.readFileSync(path.join(root, 'scripts/install.sh'), 'utf8');
+    const installer = fs.readFileSync(path.join(root, 'scripts/install-bundle.mjs'), 'utf8');
     for (const script of scriptRefs) {
       expect(fs.existsSync(path.join(root, 'scripts', script)), `missing scripts/${script}`).toBe(true);
-      expect(installer, `install.sh does not ship ${script}`).toContain(script);
+      expect(installer, `install-bundle.mjs does not ship ${script}`).toContain(script);
     }
   });
 

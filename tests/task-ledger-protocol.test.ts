@@ -120,7 +120,7 @@ describe('task ledger ownership', () => {
 
   it('ships the reconciler through the installer', () => {
     expect(fs.existsSync(path.join(root, 'scripts/reconcile-task-ledger.sh'))).toBe(true);
-    expect(read('scripts/install.sh')).toContain('reconcile-task-ledger.sh');
+    expect(read('scripts/install-bundle.mjs')).toContain('reconcile-task-ledger.sh');
   });
 
   it('documents the tag vocabulary where the agent reads it', () => {

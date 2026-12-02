@@ -8,16 +8,18 @@ import { removeDir } from './helpers/fs';
 
 describe('check-quality-gate.sh', () => {
   const scriptPath = path.resolve(__dirname, '../scripts/check-quality-gate.sh');
+  const modulePath = path.resolve(__dirname, '../scripts/check-quality-gate.mjs');
 
   it('script should exist and be executable', () => {
     expect(fs.existsSync(scriptPath)).toBe(true);
+    expect(fs.existsSync(modulePath)).toBe(true);
     const stats = fs.statSync(scriptPath);
     const executable = process.platform === 'win32' || (stats.mode & 0o111) > 0;
     expect(executable).toBe(true);
   });
 
   it('should execute the environment configuration gate as part of the quality gate', () => {
-    const content = fs.readFileSync(scriptPath, 'utf8');
+    const content = fs.readFileSync(modulePath, 'utf8');
     expect(content).toContain('check-env-config.sh');
   });
 
@@ -31,31 +33,30 @@ describe('check-quality-gate.sh', () => {
   });
 
   it('should integrate automated regression test execution with a real test count', () => {
-    const content = fs.readFileSync(scriptPath, 'utf8');
+    const content = fs.readFileSync(modulePath, 'utf8');
     expect(content).toContain('Regression Gate');
-    expect(content).toContain('TEST_STATUS=${PIPESTATUS[0]}');
-    expect(content).toContain('count_executed_tests');
+    expect(content).toContain('countExecutedTests');
     // Zero executed tests must never be reported as a pass.
     expect(content).toContain('executed ZERO tests');
     expect(content).toContain('--allow-no-tests');
     expect(content).not.toContain('--passWithNoTests');
     expect(content).toContain('Test suite failed with regressions');
-    expect(content).toContain('SKIP_TESTS');
+    expect(content).toContain('skipTests');
   });
 
   it('should refuse to audit an inherited ancestor git repository', () => {
-    const content = fs.readFileSync(scriptPath, 'utf8');
+    const content = fs.readFileSync(modulePath, 'utf8');
     expect(content).toContain('Project root is NOT its own git repository');
     expect(content).toContain('--allow-foreign-git');
-    expect(content).toContain('GIT_OWNED');
+    expect(content).toContain('gitOwned');
   });
 
   it('should integrate application compilation and build gate', () => {
-    const content = fs.readFileSync(scriptPath, 'utf8');
+    const content = fs.readFileSync(modulePath, 'utf8');
     expect(content).toContain('Build Gate');
-    expect(content).toContain('BUILD_CMD');
-    expect(content).toContain('BUILD_STATUS=$?');
-    expect(content).toContain('SKIP_BUILD');
+    expect(content).toContain('buildBin');
+    expect(content).toContain('buildRes.status');
+    expect(content).toContain('skipBuild');
     expect(content).toContain('Application build / compilation failed');
   });
 
@@ -66,26 +67,26 @@ describe('check-quality-gate.sh', () => {
   });
 
   it('should report failures and exit non-zero when a check fails', () => {
-    const content = fs.readFileSync(scriptPath, 'utf8');
-    expect(content).toContain('CHECK_STATUS=$?');
+    const content = fs.readFileSync(modulePath, 'utf8');
+    expect(content).toContain('checkStatus');
     expect(content).toContain('[QUALITY GATE FAILED]');
-    expect(content).toContain('exit 1');
+    expect(content).toContain('return 1');
   });
 
   it('should support --scope and filter regression test execution', () => {
-    const content = fs.readFileSync(scriptPath, 'utf8');
+    const content = fs.readFileSync(modulePath, 'utf8');
     expect(content).toContain('Scoped regression check active');
-    expect(content).toContain('TEST_CMD_ARGS+=("$SCOPE_DIR")');
+    expect(content).toContain('testArgs.push(scopeDir)');
     expect(content).toContain('SPECIFY_SCOPE');
     expect(content).toContain('Auto-detected feature scope from git status');
   });
 
   it('should propagate --scope to check-env-config.sh so inherited debt does not block the agent', () => {
-    const content = fs.readFileSync(scriptPath, 'utf8');
+    const content = fs.readFileSync(modulePath, 'utf8');
     // A hybrid scope is a comma list, so the path is built per entry and handed to
     // `--path` (which the env gate accepts repeatedly) instead of once.
-    expect(content).toContain('ENV_ARGS+=("--path=$env_scope")');
-    expect(content).toContain('IFS=',' read -r -a ENV_SCOPES <<< "$SCOPE_DIR"');
+    expect(content).toContain('envArgs.push(`--path=${trimmed}`)');
+    expect(content).toContain("scopeDir.split(',')");
 
     const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'quality-gate-env-scope-'));
     const configDir = path.join(tempDir, 'src/config');

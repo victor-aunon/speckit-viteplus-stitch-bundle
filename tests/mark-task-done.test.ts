@@ -207,7 +207,10 @@ describe('mark-task-done.sh', () => {
   });
 
   it('ships through the installer', () => {
-    const installer = fs.readFileSync(path.resolve(__dirname, '../scripts/install.sh'), 'utf8');
+    const installer = fs.readFileSync(
+      path.resolve(__dirname, '../scripts/install-bundle.mjs'),
+      'utf8'
+    );
     expect(installer).toContain('mark-task-done.sh');
   });
 });
