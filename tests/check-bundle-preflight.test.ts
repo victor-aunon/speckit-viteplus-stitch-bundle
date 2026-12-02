@@ -6,6 +6,8 @@ import yaml from 'yaml';
 import { runBash } from './helpers/bash';
 import { removeDir } from './helpers/fs';
 
+import { SHIPPED_SCRIPTS, SHIPPED_MODULES } from '../scripts/install-bundle.mjs';
+
 const scriptPath = path.resolve(__dirname, '../scripts/check-bundle-preflight.sh');
 const root = path.resolve(__dirname, '..');
 
@@ -157,10 +159,7 @@ describe('check-bundle-preflight.sh', () => {
     // check-ghost-classes.sh are skipped behind `if [ -f ]` by the gates that
     // call them), and a script the checker requires but the installer omits
     // would fail every install.
-    const installer = fs.readFileSync(path.join(root, 'scripts/install.sh'), 'utf8');
-    const shipped = new Set(
-      [...installer.matchAll(/scripts\/([A-Za-z0-9_.-]+\.(?:sh|mjs))/g)].map((match) => match[1])
-    );
+    const shipped = new Set<string>([...SHIPPED_SCRIPTS, ...SHIPPED_MODULES]);
     // The checker cannot require itself; that is the one legitimate difference.
     shipped.delete('check-bundle-preflight.sh');
 
@@ -183,8 +182,7 @@ describe('check-bundle-preflight.sh', () => {
   });
 
   it('ships through the installer', () => {
-    const installer = fs.readFileSync(path.join(root, 'scripts/install.sh'), 'utf8');
-    expect(installer).toContain('check-bundle-preflight.sh');
+    expect(SHIPPED_SCRIPTS).toContain('check-bundle-preflight.sh');
   });
 
   it('runs before any feature work starts', () => {

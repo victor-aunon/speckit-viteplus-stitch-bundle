@@ -136,7 +136,10 @@ describe('render-design-goldens.mjs', () => {
   });
 
   it('is shipped by the installer and wired into the visual gate', () => {
-    const installer = fs.readFileSync(path.resolve(__dirname, '../scripts/install.sh'), 'utf8');
+    const installer = fs.readFileSync(
+      path.resolve(__dirname, '../scripts/install-bundle.mjs'),
+      'utf8'
+    );
     expect(installer).toContain('render-design-goldens.mjs');
     const gate = fs.readFileSync(designGate, 'utf8');
     expect(gate).toContain('render-design-goldens.mjs');

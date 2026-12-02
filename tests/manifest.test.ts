@@ -41,9 +41,9 @@ describe('Bundle Manifest Validation', () => {
   });
 
   it('should resolve the installed version from bundle.yml instead of a hardcoded literal', () => {
-    const installScript = fs.readFileSync(path.join(REPO_ROOT, 'scripts/install.sh'), 'utf8');
-    expect(installScript).toContain('bundle.yml');
-    expect(installScript).toContain("version: '$BUNDLE_VERSION'");
+    const installModule = fs.readFileSync(path.join(REPO_ROOT, 'scripts/install-bundle.mjs'), 'utf8');
+    expect(installModule).toContain('bundle.yml');
+    expect(installModule).toContain('version: bundleVersion');
   });
 
   it('should not require the Stitch MCP server so the bundle installs anywhere', () => {
