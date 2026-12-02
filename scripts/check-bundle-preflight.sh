@@ -90,10 +90,24 @@ REQUIRED_SCRIPTS=(
 # Node-executed helpers (not executable bits, but just as required).
 REQUIRED_MODULES=(
   gate-shared.mjs
+  bootstrap-project-env.mjs
   check-blast-radius.mjs
+  check-bundle-budget.mjs
+  check-contracts.mjs
+  check-design-artifacts.mjs
+  check-dev-entrypoint.mjs
+  check-ghost-classes.mjs
   check-quality-gate.mjs
+  check-tasks-complete.mjs
+  check-verification-verdict.mjs
+  emit-telemetry.mjs
+  mark-task-done.mjs
   reconcile-package-manifest.mjs
+  reconcile-task-ledger.mjs
   render-design-goldens.mjs
+  reopen-repair.mjs
+  verify-stitch-design.mjs
+  watch-run.mjs
 )
 
 MISSING=()

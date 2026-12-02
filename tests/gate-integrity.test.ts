@@ -445,16 +445,25 @@ exit 0
      * and the repair agent was forbidden from editing evidence. The loop could not
      * win, and the abort message blamed the application code.
      */
-    const evidenceWriters = fs
+    const allScripts = fs
       .readdirSync(scriptsDir)
       .filter((name) => name.endsWith('.sh') || name.endsWith('.mjs'))
-      .map((name) => ({ name, source: fs.readFileSync(path.join(scriptsDir, name), 'utf8') }))
-      .filter((entry) => entry.source.includes('writeFileSync(outPath'));
+      .map((name) => ({ name, source: fs.readFileSync(path.join(scriptsDir, name), 'utf8') }));
+
+    const evidenceWriters = allScripts.filter((entry) =>
+      entry.source.includes('writeFileSync(outPath')
+    );
+
+    const sharedEvidenceCallers = allScripts.filter(
+      (entry) => entry.name !== 'gate-shared.mjs' && entry.source.includes('writeEvidenceWithHistory(')
+    );
 
     it('finds the evidence writers at all', () => {
       // Guard against a refactor that renames the pattern and silently disables
-      // the assertions below.
-      expect(evidenceWriters.length).toBeGreaterThanOrEqual(8);
+      // the assertions below: either direct writers or callers delegating to
+      // writeEvidenceWithHistory in gate-shared.mjs must cover all 8 gates.
+      expect(evidenceWriters.length).toBeGreaterThanOrEqual(1);
+      expect(evidenceWriters.length + sharedEvidenceCallers.length).toBeGreaterThanOrEqual(8);
     });
 
     it('never writes evidence JSON without a trailing newline', () => {

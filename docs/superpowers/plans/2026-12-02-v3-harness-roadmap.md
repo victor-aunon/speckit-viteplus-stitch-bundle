@@ -8,7 +8,7 @@
 
 ## Hoja de Ruta General (4 Pasos)
 
-### Paso 1: Migrar el núcleo lógico de `.sh` a módulos `.mjs` (Node nativo, cero build) *(En curso en `refactor/mjs-gate-core`)*
+### Paso 1: Migrar el núcleo lógico de `.sh` a módulos `.mjs` (Node nativo, cero build) *(Completado en `refactor/mjs-gate-core`)*
 
 - **Qué resuelve:**
   - Elimina miles de líneas de Bash frágil y bloques `node -e '...'` embebidos donde una comilla simple o una diferencia entre GNU/BSD `sed`/`awk` rompe la ejecución en caliente.
@@ -79,4 +79,5 @@
 - [x] **Tarea 2:** Migrar `check-blast-radius` a `scripts/check-blast-radius.mjs` dejando `scripts/check-blast-radius.sh` como wrapper ligero; validar `tests/check-blast-radius.test.ts`, `tests/bootstrap-tooling-invariant.test.ts` y `tests/gate-integrity.test.ts`.
 - [x] **Tarea 3:** Migrar `check-quality-gate` a `scripts/check-quality-gate.mjs` dejando `scripts/check-quality-gate.sh` como wrapper ligero; actualizar tests acoplados a sintaxis Bash interna y validar `tests/check-quality-gate.test.ts` y `tests/gate-protected-formatting.test.ts`.
 - [x] **Tarea 4:** Extraer la lógica local de `scripts/install.sh` a `scripts/install-bundle.mjs` preservando la descarga remota (`--zip`, `--release`, `curl | bash`) en Bash; actualizar `scripts/check-bundle-preflight.sh` y validar `tests/install-e2e.test.ts`, `tests/check-bundle-preflight.test.ts`, `tests/workflow-integrity.test.ts` y `tests/manifest.test.ts`.
-- [x] **Tarea 5:** Verificación integral con Vitest sobre toda la suite y registro arquitectónico en Engram.
+- [x] **Tarea 5 (Opción B — Scripts secundarios):** Migrar los 14 scripts secundarios que embebían/invocaban Node a módulos `.mjs` nativos cero-dependencias (`emit-telemetry`, `check-dev-entrypoint`, `bootstrap-project-env`, `check-bundle-budget`, `check-contracts`, `verify-stitch-design`, `check-ghost-classes`, `check-design-artifacts`, `check-tasks-complete`, `check-verification-verdict`, `mark-task-done`, `reconcile-task-ledger`, `reopen-repair`, `watch-run`), dejando en Bash únicamente los 6 scripts 100% shell (`check-bundle-preflight.sh`, `install.sh` remoto, `build-release.sh`, `design-seal.sh`, `check-env-config.sh`, `repair-loop-guard.sh`).
+- [x] **Tarea 6:** Verificación integral con Vitest sobre las 39 suites del repositorio y registro arquitectónico en Engram.

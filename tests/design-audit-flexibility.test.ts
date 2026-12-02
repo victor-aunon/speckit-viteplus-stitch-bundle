@@ -20,7 +20,7 @@ const read = (relative: string): string => fs.readFileSync(path.join(root, relat
 
 describe('design audit flexibility', () => {
   const audit = read('templates/design-audit.spec.ts.tmpl');
-  const gate = read('scripts/verify-stitch-design.sh');
+  const gate = read('scripts/verify-stitch-design.mjs');
   const manifest = read('templates/routes-manifest.json.tmpl');
 
   it('seeds client-side persistence before navigating', () => {
