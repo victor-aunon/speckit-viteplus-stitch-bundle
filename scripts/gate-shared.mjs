@@ -7,6 +7,7 @@ import path from 'node:path';
 import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
+import { runEmitTelemetry } from './emit-telemetry.mjs';
 
 /**
  * Tooling, workflow, and vendored audit paths that autonomous agents may never
@@ -336,16 +337,15 @@ export function runToolCapture(cmd, args, { cwd = process.cwd(), env = process.e
   return { status, output: combined };
 }
 
-/** Best-effort helper to invoke `emit-telemetry.sh` when present alongside gates. */
+/** Best-effort helper to invoke telemetry in-process when `emit-telemetry.sh` is present alongside gates. */
 export function emitTelemetry(scriptDir, args, { cwd = process.cwd(), env = process.env } = {}) {
   const emitter = path.join(scriptDir, 'emit-telemetry.sh');
   if (!fs.existsSync(emitter)) return;
-  const bashBin = process.platform === 'win32' ? commandExists('bash', env) || 'bash' : 'bash';
-  spawnSync(bashBin, [emitter, ...args], {
-    cwd,
-    env,
-    stdio: 'ignore',
-  });
+  try {
+    runEmitTelemetry(args, { cwd, env, log: () => {}, errLog: () => {} });
+  } catch {
+    // telemetry is never fatal
+  }
 }
 
 /** Deterministic fallback state directory for circuit breaker outside `.specify`. */

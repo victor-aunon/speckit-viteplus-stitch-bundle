@@ -208,8 +208,8 @@ describe('check-contracts.sh', () => {
     }
   });
 
-  it('verify-stitch-design.sh should integrate check-contracts.sh with --check-atomic', () => {
-    const vPath = path.resolve(__dirname, '../scripts/verify-stitch-design.sh');
+  it('verify-stitch-design should integrate check-contracts with --check-atomic', () => {
+    const vPath = path.resolve(__dirname, '../scripts/verify-stitch-design.mjs');
     const content = fs.readFileSync(vPath, 'utf8');
     expect(content).toContain('check-contracts.sh');
     expect(content).toContain('--check-orphans');

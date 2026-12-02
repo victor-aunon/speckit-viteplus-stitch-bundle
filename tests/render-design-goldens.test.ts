@@ -8,7 +8,7 @@ import { removeDir } from './helpers/fs';
 const scriptPath = path.resolve(__dirname, '../scripts/render-design-goldens.mjs');
 const specTemplate = path.resolve(__dirname, '../templates/design-audit.spec.ts.tmpl');
 const configTemplate = path.resolve(__dirname, '../templates/playwright.design.config.ts.tmpl');
-const designGate = path.resolve(__dirname, '../scripts/verify-stitch-design.sh');
+const designGate = path.resolve(__dirname, '../scripts/verify-stitch-design.mjs');
 
 function runNode(args: string[], cwd: string): { status: number; stdout: string; stderr: string } {
   const result = spawnSync(process.execPath, [scriptPath, ...args], { cwd, encoding: 'utf8' });
@@ -149,7 +149,7 @@ describe('render-design-goldens.mjs', () => {
   it('calibration reports ratios without ever failing the gate', () => {
     const gate = fs.readFileSync(designGate, 'utf8');
     // Tolerance 0 is what forces every screen to report its true ratio.
-    expect(gate).toContain('SPECIFY_DESIGN_TOLERANCE=0');
+    expect(gate).toContain("SPECIFY_DESIGN_TOLERANCE: '0'");
     // A failed run that produced no diff must never be reported as a match.
     expect(gate).toContain('failed WITHOUT producing a pixel diff');
   });

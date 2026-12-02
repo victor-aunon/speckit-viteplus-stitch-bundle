@@ -50,10 +50,24 @@ export const SHIPPED_SCRIPTS = Object.freeze([
 /** Node ESM runtime helpers installed alongside `.sh` entrypoints in `.specify/scripts/bash/`. */
 export const SHIPPED_MODULES = Object.freeze([
   'gate-shared.mjs',
+  'bootstrap-project-env.mjs',
   'check-blast-radius.mjs',
+  'check-bundle-budget.mjs',
+  'check-contracts.mjs',
+  'check-design-artifacts.mjs',
+  'check-dev-entrypoint.mjs',
+  'check-ghost-classes.mjs',
   'check-quality-gate.mjs',
+  'check-tasks-complete.mjs',
+  'check-verification-verdict.mjs',
+  'emit-telemetry.mjs',
+  'mark-task-done.mjs',
   'reconcile-package-manifest.mjs',
+  'reconcile-task-ledger.mjs',
   'render-design-goldens.mjs',
+  'reopen-repair.mjs',
+  'verify-stitch-design.mjs',
+  'watch-run.mjs',
 ]);
 
 const STATE_IGNORE_MARKER = '# >>> viteplus-stitch machine-local state (managed) >>>';

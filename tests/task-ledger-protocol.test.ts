@@ -113,8 +113,8 @@ describe('task ledger ownership', () => {
   });
 
   it('reports pending work by owner, not as one number', () => {
-    const gate = read('scripts/check-tasks-complete.sh');
-    expect(gate).toContain('implementation: $PENDING_UNTAGGED, gate-derived: $PENDING_TAGGED');
+    const gate = read('scripts/check-tasks-complete.mjs');
+    expect(gate).toContain('implementation: ${pendingUntagged}, gate-derived: ${pendingTagged}');
     expect(gate).toMatch(/\[verify:\*\] tasks: the gate each one names is RED/i);
   });
 
