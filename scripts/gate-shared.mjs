@@ -222,9 +222,10 @@ export function writeEvidenceWithHistory(
   fs.writeFileSync(outPath, serialized, 'utf8');
 
   const historyPath = outPath.replace(/\.json$/, '.history.jsonl');
+  const effectiveExcluded = new Set([...excludedKeys, 'cached', 'tree_fingerprint']);
   const comparable = (entry) => {
     const clone = { ...entry };
-    for (const key of excludedKeys) {
+    for (const key of effectiveExcluded) {
       delete clone[key];
     }
     return JSON.stringify(clone);
@@ -452,4 +453,263 @@ export function detectProjectProfile(targetDir) {
   }
 
   return 'react';
+}
+
+const FINGERPRINT_EXCLUDES = Object.freeze([
+  ':(exclude).specify/.repair-loop/**',
+  ':(exclude).specify/.gate-cache/**',
+  ':(exclude).specify/.circuit-breaker-state',
+  ':(exclude).specify/telemetry.jsonl',
+  ':(exclude).specify/workflows/runs/**',
+  ':(exclude)specs/*/evidence/**',
+  ':(exclude)specs/*/tasks.md',
+  ':(exclude)specs/*/VERIFICATION_REPORT.md',
+  ':(exclude)node_modules/**',
+  ':(exclude)dist/**',
+  ':(exclude)build/**',
+  ':(exclude).next/**',
+  ':(exclude).nuxt/**',
+  ':(exclude).astro/**',
+  ':(exclude).output/**',
+  ':(exclude)out/**',
+  ':(exclude)coverage/**',
+  ':(exclude)test-results/**',
+  ':(exclude)playwright-report/**',
+  ':(exclude)tests/design/__snapshots__/**',
+]);
+
+/** True when `--no-cache` CLI flag or `SPECIFY_NO_GATE_CACHE=1|true` is active. */
+export function isNoCacheRequested(argv = [], env = process.env) {
+  if (Array.isArray(argv) && argv.includes('--no-cache')) return true;
+  const raw = String(env.SPECIFY_NO_GATE_CACHE || '')
+    .trim()
+    .toLowerCase();
+  return raw === '1' || raw === 'true' || raw === 'yes';
+}
+
+/**
+ * Computes a deterministic SHA-256 content fingerprint of the effective working tree
+ * (HEAD commit, staged/unstaged binary diffs, untracked source/design files, and
+ * installed lockfile state), excluding volatile build/evidence/ledger state.
+ * Returns `''` when `projectRoot` does not own its own `.git` directory.
+ */
+export function computeTreeFingerprint(projectRoot, env = process.env) {
+  if (!projectRoot || !commandExists('git', env)) return '';
+  const { gitOwned } = resolveGitOwnership(projectRoot, env);
+  if (!gitOwned) return '';
+
+  const gitBuf = (args) => {
+    const res = spawnSync('git', args, {
+      cwd: projectRoot,
+      env,
+      maxBuffer: 32 * 1024 * 1024,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
+    return { status: res.status ?? 1, stdout: res.stdout || Buffer.alloc(0) };
+  };
+
+  const hash = crypto.createHash('sha256');
+  hash.update('viteplus-stitch-tree-v1\0');
+
+  const headRes = gitBuf(['rev-parse', 'HEAD']);
+  const hasHead = headRes.status === 0;
+  const headSha = hasHead ? headRes.stdout.toString('utf8').trim() : 'unborn-head';
+  hash.update(`HEAD:${headSha}\0`);
+
+  const statusRes = gitBuf([
+    'status',
+    '--porcelain=v1',
+    '-z',
+    '--untracked-files=all',
+    '--',
+    '.',
+    ...FINGERPRINT_EXCLUDES,
+  ]);
+  hash.update('STATUS:\0');
+  hash.update(statusRes.stdout);
+  hash.update('\0');
+
+  if (hasHead) {
+    const diffRes = gitBuf(['diff', 'HEAD', '--binary', '--', '.', ...FINGERPRINT_EXCLUDES]);
+    hash.update('DIFF_HEAD:\0');
+    hash.update(diffRes.stdout);
+    hash.update('\0');
+  } else {
+    const cachedDiff = gitBuf(['diff', '--cached', '--binary', '--', '.', ...FINGERPRINT_EXCLUDES]);
+    const workDiff = gitBuf(['diff', '--binary', '--', '.', ...FINGERPRINT_EXCLUDES]);
+    hash.update('DIFF_UNBORN:\0');
+    hash.update(cachedDiff.stdout);
+    hash.update('\0');
+    hash.update(workDiff.stdout);
+    hash.update('\0');
+  }
+
+  const untrackedRes = gitBuf([
+    'ls-files',
+    '-z',
+    '--others',
+    '--exclude-standard',
+    '--',
+    '.',
+    ...FINGERPRINT_EXCLUDES,
+  ]);
+  const untrackedPaths = untrackedRes.stdout
+    .toString('utf8')
+    .split('\0')
+    .filter(Boolean)
+    .sort();
+
+  hash.update('UNTRACKED:\0');
+  for (const relPath of untrackedPaths) {
+    const absPath = path.join(projectRoot, relPath);
+    try {
+      const st = fs.statSync(absPath);
+      if (st.isFile()) {
+        hash.update(`FILE:${relPath}:${st.size}\0`);
+        hash.update(fs.readFileSync(absPath));
+        hash.update('\0');
+      }
+    } catch {
+      // ignore transient entry
+    }
+  }
+
+  // Track installed node_modules state marker so `npm install` / `pnpm install`
+  // invalidates any stale fingerprint even when package-lock.json was already committed.
+  for (const marker of [
+    'node_modules/.package-lock.json',
+    'node_modules/.modules.yaml',
+    'node_modules/.yarn-state.yml',
+  ]) {
+    const absMarker = path.join(projectRoot, marker);
+    try {
+      if (fs.existsSync(absMarker) && fs.statSync(absMarker).isFile()) {
+        hash.update(`NM_MARKER:${marker}\0`);
+        hash.update(fs.readFileSync(absMarker));
+        hash.update('\0');
+      }
+    } catch {
+      // ignore unreadable marker
+    }
+  }
+
+  return hash.digest('hex');
+}
+
+function hashParams(params = {}) {
+  const sortedKeys = Object.keys(params).sort();
+  const normalized = {};
+  for (const k of sortedKeys) {
+    normalized[k] = params[k];
+  }
+  return crypto.createHash('sha256').update(JSON.stringify(normalized)).digest('hex');
+}
+
+function gateCacheFilePath(projectRoot, gate) {
+  const safeGate = String(gate).replace(/[^A-Za-z0-9_.-]/g, '_');
+  return path.join(projectRoot, '.specify', '.gate-cache', `${safeGate}.json`);
+}
+
+/**
+ * Returns the trusted cached `passed` payload when BOTH:
+ *   1. `.specify/.gate-cache/<gate>.json` matches `treeFingerprint` and `params`, AND
+ *   2. `evidencePath` exists on disk with `status === "passed"` and matching `tree_fingerprint`
+ *      (preventing hand-edited `evidence/*.json` from forging a cache hit).
+ */
+export function readGateCache({
+  projectRoot,
+  gate,
+  treeFingerprint,
+  params = {},
+  evidencePath = '',
+  noCache = false,
+  env = process.env,
+} = {}) {
+  if (noCache || isNoCacheRequested([], env) || !projectRoot || !gate || !treeFingerprint) {
+    return null;
+  }
+  if (!evidencePath || !fs.existsSync(evidencePath)) {
+    return null;
+  }
+
+  try {
+    const onDiskEvidence = JSON.parse(fs.readFileSync(evidencePath, 'utf8'));
+    if (
+      !onDiskEvidence ||
+      onDiskEvidence.status !== 'passed' ||
+      onDiskEvidence.tree_fingerprint !== treeFingerprint
+    ) {
+      return null;
+    }
+
+    const cachePath = gateCacheFilePath(projectRoot, gate);
+    if (!fs.existsSync(cachePath)) return null;
+    const cacheRecord = JSON.parse(fs.readFileSync(cachePath, 'utf8'));
+    const expectedParamsHash = hashParams(params);
+
+    if (
+      !cacheRecord ||
+      cacheRecord.gate !== gate ||
+      cacheRecord.tree_fingerprint !== treeFingerprint ||
+      cacheRecord.params_hash !== expectedParamsHash ||
+      !cacheRecord.payload ||
+      cacheRecord.payload.status !== 'passed'
+    ) {
+      return null;
+    }
+
+    return cacheRecord.payload;
+  } catch {
+    return null;
+  }
+}
+
+/** Persists a verified `passed` gate result into `.specify/.gate-cache/<gate>.json` (git-ignored). */
+export function writeGateCache({
+  projectRoot,
+  gate,
+  treeFingerprint,
+  params = {},
+  payload,
+} = {}) {
+  if (!projectRoot || !gate || !treeFingerprint || !payload || payload.status !== 'passed') {
+    return;
+  }
+  try {
+    const cachePath = gateCacheFilePath(projectRoot, gate);
+    const cacheDir = path.dirname(cachePath);
+    fs.mkdirSync(cacheDir, { recursive: true });
+    const ignorePath = path.join(cacheDir, '.gitignore');
+    if (!fs.existsSync(ignorePath)) {
+      fs.writeFileSync(ignorePath, '*\n', 'utf8');
+    }
+    const cleanPayload = { ...payload };
+    delete cleanPayload.timestamp;
+    delete cleanPayload.previous_status;
+    delete cleanPayload.cached;
+
+    const record = {
+      gate,
+      tree_fingerprint: treeFingerprint,
+      params_hash: hashParams(params),
+      saved_at: new Date().toISOString(),
+      payload: cleanPayload,
+    };
+    fs.writeFileSync(cachePath, `${JSON.stringify(record, null, 2)}\n`, 'utf8');
+  } catch {
+    // best-effort cache persistence
+  }
+}
+
+/** Removes any cached `passed` entry for `gate` (called whenever a gate run fails). */
+export function clearGateCache(projectRoot, gate) {
+  if (!projectRoot || !gate) return;
+  try {
+    const cachePath = gateCacheFilePath(projectRoot, gate);
+    if (fs.existsSync(cachePath)) {
+      fs.rmSync(cachePath, { force: true });
+    }
+  } catch {
+    // ignore cleanup error
+  }
 }

@@ -41,17 +41,18 @@
 
 ---
 
-### Paso 3: Caché de gates por fingerprint de árbol
+### Paso 3: Caché de gates por fingerprint de árbol *(Completado en `refactor/mjs-gate-core`)*
 
 - **Qué resuelve:**
   - Elimina la triple ejecución de builds, suites de test y Playwright sobre exactamente el mismo árbol de código entre:
     1. Hooks `after_implement` en `.specify/extensions.yml`
-    2. Pasos `gate_quality` / `gate_bundle` / `gate_contracts` / `gate_visual_check` en `workflow.yml`
+    2. Pasos `gate_quality` / `gate_bundle` / `gate_contracts` / `gate_visual_check` (y `recheck_*`) en `workflow.yml`
     3. Re-ejecución independiente en `verify` (`AUDITOR.md`)
-- **Enfoque propuesto:**
-  - Incluir en cada artefacto `evidence/<gate>.json` un `tree_fingerprint` calculado sobre el árbol efectivo (`git status` + hash de contenido de archivos tracked/untracked + hash de `package-lock.json` y flags relevantes).
-  - Si un gate se invoca sin cambios en el `tree_fingerprint` ni en sus parámetros de alcance (`--scope`, `--require-ui`, etc.), reutilizar el veredicto verificado (salvo `--no-cache` explícito si un humano fuerza re-ejecución).
-- **Tradeoff:** Requiere una invalidación impecable ante cambios de variables de entorno, dependencias instaladas o servidores externos en `gate_runtime`.
+- **Implementación realizada:**
+  - Añadido `computeTreeFingerprint` + `readGateCache` / `writeGateCache` / `clearGateCache` en `scripts/gate-shared.mjs`: calcula SHA-256 sobre `HEAD`, `git status -z`, `git diff --binary`, contenido de untracked y marcadores `node_modules/.package-lock.json`, excluyendo estado volátil (`evidence/**`, `tasks.md`, `dist/**`, `.specify/.gate-cache/**`, `tests/design/__snapshots__/**`).
+  - Verificación dual anti-tampering: un cache hit exige coincidencia simultánea entre `evidence/<gate>.json` (`status: "passed"`, `tree_fingerprint`) y `.specify/.gate-cache/<gate>.json` (incluyendo hash de parámetros/flags y limpiado automáticamente ante cualquier fallo), refrescando el `mtime`/`timestamp` del artefacto para mantener compatibilidad total con `mark-task-done.sh`.
+  - Integrado con flag `--no-cache` (y `SPECIFY_NO_GATE_CACHE=1`) en `check-quality-gate.mjs`, `check-bundle-budget.mjs`, `check-contracts.mjs` y `verify-stitch-design.mjs` (dejando fuera deliberadamente `check-dev-entrypoint.mjs` por depender de procesos/puertos vivos).
+- **Tradeoff:** Nunca cachea fallos (`failed`) ni `gate_runtime`, garantizando que correcciones de entorno (`npm install`, liberación de puertos) surtan efecto de inmediato sin `--no-cache`.
 
 ---
 

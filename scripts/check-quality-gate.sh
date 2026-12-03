@@ -5,7 +5,7 @@
 # Supported flags (forwarded verbatim):
 #   --help --dry-run --fix --skip-tests --allow-no-tests
 #   --require-git --allow-foreign-git --skip-build --scope
-#   --feature-dir --evidence-dir --reset-breaker
+#   --feature-dir --evidence-dir --reset-breaker --no-cache
 # ==============================================================================
 
 set -eo pipefail

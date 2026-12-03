@@ -12,11 +12,17 @@ import fs, { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
+  resolveProjectRoot,
   resolveActiveFeatureDir,
   writeEvidenceWithHistory,
   commandExists,
   runToolCapture,
   emitTelemetry,
+  isNoCacheRequested,
+  computeTreeFingerprint,
+  readGateCache,
+  writeGateCache,
+  clearGateCache,
 } from './gate-shared.mjs';
 import { runCheckGhostClasses } from './check-ghost-classes.mjs';
 
@@ -39,6 +45,7 @@ Options:
   --scope=<path>            Feature slice to audit (default: src). Propagated to
                             check-ghost-classes.sh and orphan/atomic scans
   --dry-run                 Simulate validation without failing
+  --no-cache                Bypass tree-fingerprint gate cache and force full re-execution
 
 Exit Codes:
   0                         All route and component contracts are valid
@@ -77,6 +84,7 @@ export function runCheckContracts(
   let requireUi = false;
   let evidenceDir = '';
   let dryRun = false;
+  let noCache = isNoCacheRequested(argv, env);
   let scopeDir = '';
 
   for (const arg of argv) {
@@ -93,6 +101,7 @@ export function runCheckContracts(
       evidenceDir = arg.slice('--evidence-dir='.length);
     } else if (arg.startsWith('--scope=')) scopeDir = arg.slice('--scope='.length);
     else if (arg === '--dry-run') dryRun = true;
+    else if (arg === '--no-cache') noCache = true;
   }
 
   if (!requireUi && (env.SPECIFY_HAS_UI === 'true' || env.SPECIFY_HAS_UI === '1')) {
@@ -138,6 +147,16 @@ export function runCheckContracts(
     emitTelemetry(scriptDir, args, { cwd, env });
   };
 
+  const projectRoot = resolveProjectRoot(cwd);
+  const getCacheParams = () => ({
+    featureDir,
+    manifestFile,
+    scopeDir,
+    checkOrphans,
+    checkAtomic,
+    requireUi,
+  });
+
   const writeEvidence = (status) => {
     if (!evidenceDir) return;
     let screenCount = 0;
@@ -154,7 +173,9 @@ export function runCheckContracts(
       ? path.join(evidenceDir, 'contracts.json')
       : path.join(cwd, evidenceDir, 'contracts.json');
 
-    writeEvidenceWithHistory(
+    const finalFp = computeTreeFingerprint(projectRoot, env);
+
+    const written = writeEvidenceWithHistory(
       outPath,
       {
         gate: 'check-contracts',
@@ -164,15 +185,58 @@ export function runCheckContracts(
         screens_count: screenCount,
         ...(featureDir ? { feature_dir: featureDir } : {}),
         ...(scopeDir ? { scope: scopeDir } : {}),
+        ...(finalFp ? { tree_fingerprint: finalFp } : {}),
+        cached: false,
         evidence_type: 'routes_and_component_contracts',
       },
       ['timestamp', 'previous_status']
     );
+
+    if (status === 'passed' && !dryRun && finalFp) {
+      writeGateCache({
+        projectRoot,
+        gate: 'check-contracts',
+        treeFingerprint: finalFp,
+        params: getCacheParams(),
+        payload: written,
+      });
+    } else if (status === 'failed') {
+      clearGateCache(projectRoot, 'check-contracts');
+    }
   };
 
   log('======================================================================');
   log('[CONTRACT GATE] Starting Route & Component Contract Integrity Check');
   log('======================================================================');
+
+  if (!dryRun && evidenceDir) {
+    const outPath = path.isAbsolute(evidenceDir)
+      ? path.join(evidenceDir, 'contracts.json')
+      : path.join(cwd, evidenceDir, 'contracts.json');
+    const currentFp = computeTreeFingerprint(projectRoot, env);
+    const cachedPayload = readGateCache({
+      projectRoot,
+      gate: 'check-contracts',
+      treeFingerprint: currentFp,
+      params: getCacheParams(),
+      evidencePath: outPath,
+      noCache,
+      env,
+    });
+    if (cachedPayload) {
+      writeEvidenceWithHistory(
+        outPath,
+        { ...cachedPayload, tree_fingerprint: currentFp, cached: true },
+        ['timestamp', 'previous_status']
+      );
+      emitGateTelemetry('passed', 0);
+      log(
+        `⚡ [CONTRACT GATE CACHE HIT]: Working tree & flags unchanged (${currentFp.slice(0, 12)}). Reusing verified pass (pass --no-cache to force re-run).`
+      );
+      log('\n✅ [CONTRACT GATE PASSED]: Route and component contracts are strictly satisfied.');
+      return 0;
+    }
+  }
 
   if (!absManifest || !fs.existsSync(absManifest)) {
     if (requireUi) {

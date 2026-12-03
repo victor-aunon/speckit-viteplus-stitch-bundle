@@ -4,7 +4,7 @@
 #
 # Supported flags (forwarded verbatim):
 #   --help --feature-dir --manifest --check-orphans --check-atomic
-#   --require-ui --evidence-dir --scope --dry-run
+#   --require-ui --evidence-dir --scope --dry-run --no-cache
 # ==============================================================================
 
 set -eo pipefail

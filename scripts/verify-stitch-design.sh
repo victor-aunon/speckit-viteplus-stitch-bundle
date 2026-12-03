@@ -4,7 +4,7 @@
 #
 # Supported flags (forwarded verbatim):
 #   --help --feature-dir --tokens-only --calibrate --update-snapshots
-#   --skip-orphans --require-ui --evidence-dir --scope
+#   --skip-orphans --require-ui --evidence-dir --scope --no-cache
 # ==============================================================================
 
 set -eo pipefail

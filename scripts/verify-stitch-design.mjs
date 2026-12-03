@@ -15,11 +15,17 @@ import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import {
+  resolveProjectRoot,
   resolveActiveFeatureDir,
   writeEvidenceWithHistory,
   commandExists,
   runToolCapture,
   emitTelemetry,
+  isNoCacheRequested,
+  computeTreeFingerprint,
+  readGateCache,
+  writeGateCache,
+  clearGateCache,
 } from './gate-shared.mjs';
 import { runCheckContracts } from './check-contracts.mjs';
 
@@ -49,6 +55,7 @@ Options:
   --require-ui              Fail if UI/Stitch designs are missing (do not skip)
   --evidence-dir=<path>     Directory to write machine evidence JSON (default: <feature-dir>/evidence)
   --scope=<path>            Feature slice scope
+  --no-cache                Bypass tree-fingerprint gate cache and force full Playwright run
 
 Exit Codes:
   0                         All visual tests passed or UI verification does not apply
@@ -199,6 +206,7 @@ export function runVerifyStitchDesign(
   let tokensOnly = false;
   let skipOrphans = false;
   let requireUi = false;
+  let noCache = isNoCacheRequested(argv, env);
   let evidenceDir = '';
   let scopeDir = '';
 
@@ -213,6 +221,7 @@ export function runVerifyStitchDesign(
     else if (arg === '--calibrate') calibrate = true;
     else if (arg === '--skip-orphans') skipOrphans = true;
     else if (arg === '--require-ui') requireUi = true;
+    else if (arg === '--no-cache') noCache = true;
     else if (arg.startsWith('--evidence-dir=')) {
       evidenceDir = arg.slice('--evidence-dir='.length);
     } else if (arg.startsWith('--scope=')) scopeDir = arg.slice('--scope='.length);
@@ -246,6 +255,15 @@ export function runVerifyStitchDesign(
     emitTelemetry(scriptDir, args, { cwd, env });
   };
 
+  const projectRoot = resolveProjectRoot(cwd);
+  const getCacheParams = () => ({
+    featureDir,
+    scopeDir,
+    skipOrphans,
+    requireUi,
+    tolerance: String(env.SPECIFY_DESIGN_TOLERANCE ?? '0.05'),
+  });
+
   const writeEvidence = (status, tokensCount) => {
     if (!evidenceDir) return;
     const fileName = tokensOnly ? 'stitch-design-tokens.json' : 'stitch-design.json';
@@ -253,7 +271,9 @@ export function runVerifyStitchDesign(
       ? path.join(evidenceDir, fileName)
       : path.join(cwd, evidenceDir, fileName);
 
-    writeEvidenceWithHistory(
+    const finalFp = computeTreeFingerprint(projectRoot, env);
+
+    const written = writeEvidenceWithHistory(
       outPath,
       {
         gate: 'verify-stitch-design',
@@ -261,6 +281,8 @@ export function runVerifyStitchDesign(
         ...(status === 'skipped' ? { reason: 'no_ui_declared' } : {}),
         tokens_count: Number(tokensCount) || 0,
         ...(featureDir ? { feature_dir: featureDir } : {}),
+        ...(finalFp ? { tree_fingerprint: finalFp } : {}),
+        cached: false,
         tokens_only: tokensOnly,
         full_visual_verification: !tokensOnly && status === 'passed',
         warnings: EV_WARNINGS,
@@ -268,7 +290,54 @@ export function runVerifyStitchDesign(
       },
       ['timestamp', 'previous_status']
     );
+
+    if (!tokensOnly && !calibrate) {
+      if (status === 'passed' && !updateSnapshots && finalFp) {
+        writeGateCache({
+          projectRoot,
+          gate: 'verify-stitch-design',
+          treeFingerprint: finalFp,
+          params: getCacheParams(),
+          payload: written,
+        });
+      } else if (status === 'failed') {
+        clearGateCache(projectRoot, 'verify-stitch-design');
+      }
+    }
   };
+
+  if (!tokensOnly && !calibrate && !updateSnapshots && evidenceDir) {
+    const outPath = path.isAbsolute(evidenceDir)
+      ? path.join(evidenceDir, 'stitch-design.json')
+      : path.join(cwd, evidenceDir, 'stitch-design.json');
+    const currentFp = computeTreeFingerprint(projectRoot, env);
+    const cachedPayload = readGateCache({
+      projectRoot,
+      gate: 'verify-stitch-design',
+      treeFingerprint: currentFp,
+      params: getCacheParams(),
+      evidencePath: outPath,
+      noCache,
+      env,
+    });
+    if (cachedPayload && cachedPayload.full_visual_verification === true) {
+      writeEvidenceWithHistory(
+        outPath,
+        { ...cachedPayload, tree_fingerprint: currentFp, cached: true },
+        ['timestamp', 'previous_status']
+      );
+      emitGateTelemetry('passed', 0);
+      log('======================================================================');
+      log('[VISUAL GATE] Starting Playwright Stitch visual validation');
+      log('======================================================================');
+      log(
+        `⚡ [VISUAL GATE CACHE HIT]: Working tree & designs unchanged (${currentFp.slice(0, 12)}). Reusing verified pass (pass --no-cache to force re-run).`
+      );
+      log('');
+      log('✅ [VISUAL GATE PASSED]: Implementation matches Stitch design faithfully.');
+      return 0;
+    }
+  }
 
   // Pre-flight port check when launching Playwright
   if (!tokensOnly) {

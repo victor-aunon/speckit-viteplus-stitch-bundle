@@ -4,7 +4,7 @@
 #
 # Supported flags (forwarded verbatim):
 #   --help --dry-run --skip-build --strict --max-chunk-kb
-#   --max-total-kb --baseline-total-kb --dist-dir --feature-dir --evidence-dir
+#   --max-total-kb --baseline-total-kb --dist-dir --feature-dir --evidence-dir --no-cache
 # ==============================================================================
 
 set -eo pipefail
