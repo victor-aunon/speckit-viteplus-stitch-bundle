@@ -42,6 +42,7 @@ app/ (or pages/)      # Framework routing, server components, API route handlers
   - **Vanilla CSS / CSS Modules**: All class names must correspond to declared CSS rules. Ghost classes will fail `.specify/scripts/bash/check-ghost-classes.sh`.
 - **Atomic Design**: Strictly **one component per file**.
 - **Function Line Limits**: Business logic functions (`domain`, `application`, `infrastructure`) must not exceed 50 lines or cyclomatic complexity 10. Max depth: 3. Max parameters: 4.
+- **Test Runner Imports (`vite-plus/test`)**: Import `describe`, `it`, `test`, `expect`, and `vi` from `'vite-plus/test'` rather than `'vitest'` (unless `vitest` is explicitly declared in `devDependencies`). `vite-plus` bundles the runner directly and does not install a standalone `vitest` package by default.
 
 ---
 

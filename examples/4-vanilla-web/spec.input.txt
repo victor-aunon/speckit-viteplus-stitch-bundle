@@ -35,4 +35,4 @@ A modern, lightweight, accessible web component system built without frontend fr
 - Complete Ghost Classes compliance: No unmapped dynamic class names.
 - Native WCAG 2.1 AA accessibility: Support for aria-labelledby, aria-modal="true", and @media (prefers-reduced-motion: reduce).
 - Centralized environment access strictly via src/config/env.ts.
-- Unit tests covering the dialog lifecycle using Vitest and JSDOM.
+- Unit tests covering the dialog lifecycle using Vite+ (`vite-plus/test`) and JSDOM.

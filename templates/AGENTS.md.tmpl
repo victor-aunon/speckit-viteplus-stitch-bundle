@@ -41,6 +41,7 @@ src/features/<slice>/
   - **Vanilla CSS**: All class names in JSX `className` must correspond to declared CSS rules in project stylesheets or design tokens (`tokens.css`). Ghost classes will fail `.specify/scripts/bash/check-ghost-classes.sh`.
 - **Atomic Design**: Strictly **one React component per file** (`react/no-multi-comp`).
 - **Function Line Limits**: Business logic functions (`domain`, `application`, `infrastructure`) must not exceed 50 lines or cyclomatic complexity 10. Presentation components under `src/**/ui/**` and test suites (`**/*.test.*`, `tests/**`) are legitimately exempt (`max-lines-per-function: 'off'`) to accommodate accessible JSX and comprehensive `describe`/`it` test suites.
+- **Test Runner Imports (`vite-plus/test`)**: Import `describe`, `it`, `test`, `expect`, and `vi` from `'vite-plus/test'` rather than `'vitest'` (unless `vitest` is explicitly declared in `devDependencies`). `vite-plus` bundles the runner directly and does not install a standalone `vitest` package by default.
 
 ---
 

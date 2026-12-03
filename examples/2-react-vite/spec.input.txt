@@ -36,4 +36,4 @@ A client-side Single Page Application (SPA) built with React + Vite+ to track da
 - Strict Atomic Design: Exactly one React component per file (HabitCard.tsx, StreakRing.tsx, etc.).
 - Ghost Classes Gate: Every class name referenced in JSX must exist in tokens.css or declared stylesheets.
 - Production budget: Compiled Rolldown bundle size under 250KB per chunk.
-- Unit tests using Vitest and Testing Library for user interactions and empty states.
+- Unit tests using Vite+ (`vite-plus/test`) and Testing Library for user interactions and empty states.

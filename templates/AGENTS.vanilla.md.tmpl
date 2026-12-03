@@ -42,6 +42,7 @@ src/features/<slice>/
   - No React or JSX dependencies: presentation code uses native DOM manipulation or standard Web Components.
 - **Function Line Limits**: Business logic functions (`domain`, `application`, `infrastructure`) must not exceed 50 lines or cyclomatic complexity 10. Max depth: 3. Max parameters: 4.
 - Test suites (`**/*.test.*`, `tests/**`) are legitimately exempt from function line limits.
+- **Test Runner Imports (`vite-plus/test`)**: Import `describe`, `it`, `test`, `expect`, and `vi` from `'vite-plus/test'` rather than `'vitest'` (unless `vitest` is explicitly declared in `devDependencies`). `vite-plus` bundles the runner directly and does not install a standalone `vitest` package by default.
 
 ---
 

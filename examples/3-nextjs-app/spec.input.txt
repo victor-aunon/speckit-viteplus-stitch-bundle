@@ -35,4 +35,4 @@ A public marketing pricing page built for Next.js App Router (src/app/pricing/pa
 - Strict separation between Server Components (static layout) and Client Components ('use client' strictly on interactive toggle).
 - Centralized environment configuration via src/config/env.ts (NEXT_PUBLIC_STRIPE_KEY, NEXT_PUBLIC_APP_URL); no direct process.env reads in UI components.
 - Atomic Design: 1 component per file.
-- Component tests using Vitest and Testing Library verifying price recalculations on toggle activation.
+- Component tests using Vite+ (`vite-plus/test`) and Testing Library verifying price recalculations on toggle activation.

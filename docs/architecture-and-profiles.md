@@ -81,6 +81,7 @@ Vite+ ships as two coupled packages that must move in lockstep:
 
 - **`devDependencies.vite` and `overrides.vite` must match byte-for-byte** (npm aborts with `EOVERRIDE` if they diverge).
 - **Exact versions only (no `^` or `~`)** on `vite`, `vite-plus`, and `overrides.vitest` to prevent split Vite/Vitest instances.
+- **Import test helpers from `'vite-plus/test'`**: `vite-plus` bundles the test runner (`describe`, `it`, `test`, `expect`, `vi`), so `vitest` is not installed in `devDependencies` unless a legacy script invokes `vitest` directly; `overrides.vitest` remains pinned so transitive dependencies never pull a second Vitest copy.
 
 ### Upgrading Existing Projects
 
