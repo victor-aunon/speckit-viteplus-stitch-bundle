@@ -157,25 +157,253 @@ export function listGitModifiedFiles(projectRoot, env = process.env) {
 }
 
 /**
- * Resolves the active feature directory from explicit flag, `SPECIFY_FEATURE_DIR`,
- * or newest directory under `specs/` (lexicographic descending).
+ * Error thrown when multiple `specs/*` directories exist and no explicit flag,
+ * env var, `.specify/.active-feature` pin, `.specify/feature.json`, or matching
+ * git branch disambiguates which feature is active.
  */
-export function resolveActiveFeatureDir(cwd, explicitFeatureDir = '', env = process.env) {
-  if (explicitFeatureDir) return explicitFeatureDir;
-  if (env.SPECIFY_FEATURE_DIR) return env.SPECIFY_FEATURE_DIR;
-  const specsRoot = path.join(cwd, 'specs');
-  if (!fs.existsSync(specsRoot)) return '';
+export class AmbiguousFeatureError extends Error {
+  constructor(candidates = []) {
+    super(formatAmbiguousFeatureError(candidates));
+    this.name = 'AmbiguousFeatureError';
+    this.code = 'AMBIGUOUS_FEATURE_DIR';
+    this.exitCode = 2;
+    this.candidates = candidates;
+  }
+}
+
+export function formatAmbiguousFeatureError(candidates = []) {
+  const lines = [
+    '❌ [AMBIGUOUS FEATURE DIRECTORY]: Multiple feature directories exist under specs/:',
+    ...candidates.map((c) => `   - ${c}`),
+    '   Refusing to guess via lexicographic sorting. Disambiguate explicitly using one of:',
+    '     1. Pass --feature-dir=specs/<feature> (or -i feature_dir=specs/<feature> in workflow run)',
+    '     2. Export SPECIFY_FEATURE_DIR=specs/<feature>',
+    '     3. Pin for this workspace: bash .specify/scripts/bash/pin-feature.sh --set=specs/<feature>',
+    '     4. Check out the matching feature branch (e.g. git checkout <feature-slug>)',
+  ];
+  return lines.join('\n');
+}
+
+function normalizeSpecsCandidate(projectRoot, cwd, rawValue) {
+  if (!rawValue || typeof rawValue !== 'string') return '';
+  const trimmed = rawValue.trim().replace(/\/+$/, '');
+  if (!trimmed) return '';
+  const candidates = [
+    trimmed,
+    trimmed.startsWith('specs/') ? trimmed : `specs/${trimmed}`,
+  ];
+  for (const cand of candidates) {
+    const absInRoot = path.isAbsolute(cand) ? cand : path.join(projectRoot, cand);
+    if (fs.existsSync(absInRoot) && fs.statSync(absInRoot).isDirectory()) {
+      const relToCwd = path.relative(cwd, absInRoot).replace(/\\/g, '/');
+      return relToCwd || '.';
+    }
+  }
+  return '';
+}
+
+/**
+ * Inspects active feature resolution in deterministic precedence order:
+ *   1. Explicit CLI `--feature-dir`
+ *   2. `SPECIFY_FEATURE_DIR` or `FEATURE_DIR` env var
+ *   3. Pinned `.specify/.active-feature` written by `pin-feature`
+ *   4. Spec Kit `.specify/feature.json`
+ *   5. Single directory under `specs/`, OR unique git branch match when multiple exist
+ *   6. Otherwise `ambiguous: true` when >1 directories exist under `specs/`
+ */
+export function inspectActiveFeatureResolution(
+  cwd = process.cwd(),
+  explicitFeatureDir = '',
+  env = process.env
+) {
+  if (explicitFeatureDir) {
+    return {
+      featureDir: explicitFeatureDir,
+      source: 'cli',
+      candidates: [explicitFeatureDir],
+      ambiguous: false,
+    };
+  }
+  const envFeature = env.SPECIFY_FEATURE_DIR || env.FEATURE_DIR || '';
+  if (envFeature) {
+    return {
+      featureDir: envFeature,
+      source: 'env',
+      candidates: [envFeature],
+      ambiguous: false,
+    };
+  }
+
+  const projectRoot = resolveProjectRoot(cwd);
+
+  // 3. Pinned `.specify/.active-feature`
+  const pinFile = path.join(projectRoot, '.specify', '.active-feature');
+  if (fs.existsSync(pinFile)) {
+    try {
+      const raw = fs.readFileSync(pinFile, 'utf8').trim();
+      let rawDir = raw;
+      if (raw.startsWith('{')) {
+        const parsed = JSON.parse(raw);
+        rawDir = parsed?.feature_dir || '';
+      }
+      const validPin = normalizeSpecsCandidate(projectRoot, cwd, rawDir);
+      if (validPin) {
+        return {
+          featureDir: validPin,
+          source: 'pinned',
+          candidates: [validPin],
+          ambiguous: false,
+        };
+      }
+    } catch {
+      // ignore unreadable pin file and continue
+    }
+  }
+
+  // 4. Spec Kit native `.specify/feature.json`
+  const featureJsonFile = path.join(projectRoot, '.specify', 'feature.json');
+  if (fs.existsSync(featureJsonFile)) {
+    try {
+      const fj = JSON.parse(fs.readFileSync(featureJsonFile, 'utf8'));
+      const rawCand =
+        fj?.feature_dir || fj?.dir || fj?.path || fj?.feature || fj?.slug || fj?.id || '';
+      const validFj = normalizeSpecsCandidate(projectRoot, cwd, String(rawCand));
+      if (validFj) {
+        return {
+          featureDir: validFj,
+          source: 'feature_json',
+          candidates: [validFj],
+          ambiguous: false,
+        };
+      }
+    } catch {
+      // ignore invalid feature.json
+    }
+  }
+
+  // 5. Enumerate `specs/*` directories
+  const specsRoot = fs.existsSync(path.join(cwd, 'specs'))
+    ? path.join(cwd, 'specs')
+    : path.join(projectRoot, 'specs');
+  if (!fs.existsSync(specsRoot)) {
+    return { featureDir: '', source: 'none', candidates: [], ambiguous: false };
+  }
+
+  let dirNames = [];
   try {
-    const dirs = fs
+    dirNames = fs
       .readdirSync(specsRoot, { withFileTypes: true })
       .filter((entry) => entry.isDirectory())
-      .map((entry) => `specs/${entry.name}`)
-      .sort()
-      .reverse();
-    return dirs[0] || '';
+      .map((entry) => entry.name)
+      .sort();
   } catch {
-    return '';
+    return { featureDir: '', source: 'none', candidates: [], ambiguous: false };
   }
+
+  const toRel = (name) =>
+    path.relative(cwd, path.join(specsRoot, name)).replace(/\\/g, '/');
+  const candidates = dirNames.map(toRel);
+
+  if (candidates.length === 0) {
+    return { featureDir: '', source: 'none', candidates: [], ambiguous: false };
+  }
+  if (candidates.length === 1) {
+    return {
+      featureDir: candidates[0],
+      source: 'single',
+      candidates,
+      ambiguous: false,
+    };
+  }
+
+  // Multiple `specs/*` directories: disambiguate via current git branch if unique
+  if (commandExists('git', env)) {
+    const { gitOwned } = resolveGitOwnership(projectRoot, env);
+    if (gitOwned) {
+      const branchRes = spawnSync(
+        'git',
+        ['-C', projectRoot, 'symbolic-ref', '--quiet', '--short', 'HEAD'],
+        { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] }
+      );
+      if (branchRes.status === 0) {
+        const branch = String(branchRes.stdout || '').trim();
+        const stripped = branch.replace(/^(feat|feature|fix|chore|spec|hotfix)\//i, '');
+        const matches = dirNames.filter(
+          (name) => name === branch || name === stripped
+        );
+        if (matches.length === 1) {
+          const matchedRel = toRel(matches[0]);
+          return {
+            featureDir: matchedRel,
+            source: 'git_branch',
+            candidates,
+            ambiguous: false,
+          };
+        }
+      }
+    }
+  }
+
+  return {
+    featureDir: '',
+    source: 'ambiguous',
+    candidates,
+    ambiguous: true,
+  };
+}
+
+/** Writes `<projectRoot>/.specify/.active-feature` to pin the active feature across steps/CLI calls. */
+export function writePinnedFeatureDir(cwd, featureDir, source = 'manual') {
+  const projectRoot = resolveProjectRoot(cwd);
+  const absTarget = path.isAbsolute(featureDir)
+    ? featureDir
+    : path.resolve(cwd, featureDir);
+  const relToRoot = path.relative(projectRoot, absTarget).replace(/\\/g, '/');
+  const specifyDir = path.join(projectRoot, '.specify');
+  fs.mkdirSync(specifyDir, { recursive: true });
+  const payload = {
+    feature_dir: relToRoot,
+    source,
+    pinned_at: new Date().toISOString(),
+  };
+  fs.writeFileSync(
+    path.join(specifyDir, '.active-feature'),
+    `${JSON.stringify(payload, null, 2)}\n`,
+    'utf8'
+  );
+  return relToRoot;
+}
+
+/** Clears `.specify/.active-feature` (and optionally `.pre-specify-specs.json`). */
+export function clearPinnedFeatureDir(cwd, { clearSnapshot = false } = {}) {
+  const projectRoot = resolveProjectRoot(cwd);
+  const specifyDir = path.join(projectRoot, '.specify');
+  try {
+    fs.rmSync(path.join(specifyDir, '.active-feature'), { force: true });
+    if (clearSnapshot) {
+      fs.rmSync(path.join(specifyDir, '.pre-specify-specs.json'), { force: true });
+    }
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * Resolves the active feature directory deterministically. Throws `AmbiguousFeatureError`
+ * (exit code 2) when multiple `specs/*` directories exist without disambiguation, unless
+ * `allowAmbiguous: true` is passed.
+ */
+export function resolveActiveFeatureDir(
+  cwd,
+  explicitFeatureDir = '',
+  env = process.env,
+  { allowAmbiguous = false } = {}
+) {
+  const res = inspectActiveFeatureResolution(cwd, explicitFeatureDir, env);
+  if (res.ambiguous && !allowAmbiguous) {
+    throw new AmbiguousFeatureError(res.candidates);
+  }
+  return res.featureDir;
 }
 
 /**
@@ -458,6 +686,8 @@ export function detectProjectProfile(targetDir) {
 const FINGERPRINT_EXCLUDES = Object.freeze([
   ':(exclude).specify/.repair-loop/**',
   ':(exclude).specify/.gate-cache/**',
+  ':(exclude).specify/.active-feature',
+  ':(exclude).specify/.pre-specify-specs.json',
   ':(exclude).specify/.circuit-breaker-state',
   ':(exclude).specify/telemetry.jsonl',
   ':(exclude).specify/workflows/runs/**',

@@ -42,6 +42,7 @@ export const SHIPPED_SCRIPTS = Object.freeze([
   'check-bundle-preflight.sh',
   'reconcile-task-ledger.sh',
   'mark-task-done.sh',
+  'pin-feature.sh',
   'repair-loop-guard.sh',
   'reopen-repair.sh',
   'design-seal.sh',
@@ -64,6 +65,7 @@ export const SHIPPED_MODULES = Object.freeze([
   'check-verification-verdict.mjs',
   'emit-telemetry.mjs',
   'mark-task-done.mjs',
+  'pin-feature.mjs',
   'reconcile-package-manifest.mjs',
   'reconcile-task-ledger.mjs',
   'render-design-goldens.mjs',
@@ -79,6 +81,8 @@ const STATE_IGNORE_BLOCK = `${STATE_IGNORE_MARKER}
 # this block is lost.
 .repair-loop/
 .gate-cache/
+.active-feature
+.pre-specify-specs.json
 .circuit-breaker-state
 workflows/runs/
 telemetry.jsonl

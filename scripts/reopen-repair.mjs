@@ -123,7 +123,15 @@ export function runReopenRepair(
   }
 
   if (!featureDir) {
-    featureDir = resolveActiveFeatureDir(cwd, '', env);
+    try {
+      featureDir = resolveActiveFeatureDir(cwd, '', env);
+    } catch (err) {
+      if (err && err.code === 'AMBIGUOUS_FEATURE_DIR') {
+        errLog(err.message);
+        return 2;
+      }
+      throw err;
+    }
   }
 
   log('======================================================================');

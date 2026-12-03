@@ -18,6 +18,10 @@ inputs:
     type: string
     default: ""
     prompt: "Target feature directory slice (e.g. src/features/billing; leave empty for auto-detection)"
+  feature_dir:
+    type: string
+    default: ""
+    prompt: "Explicit feature directory under specs/ (e.g. specs/002-billing; required only to disambiguate multi-feature repos on skip_specify)"
   skip_specify:
     type: boolean
     default: false
@@ -198,6 +202,9 @@ steps:
   - id: preflight
     type: shell
     run: |
+      if [ -f .specify/scripts/bash/pin-feature.sh ]; then
+        bash .specify/scripts/bash/pin-feature.sh --snapshot-before-specify --skip-specify={{ inputs.skip_specify }} --feature-dir="{{ inputs.feature_dir }}"
+      fi
       if [ ! -f .specify/scripts/bash/check-bundle-preflight.sh ]; then
         echo "ℹ️  [PREFLIGHT] check-bundle-preflight.sh is not installed (older bundle); skipping."
         echo "   Reinstall the bundle to gain install-completeness checking."
@@ -216,6 +223,19 @@ steps:
         input:
           args: "{{ inputs.spec }}"
 
+  # Pin the active feature directory once at the start of the run so no downstream
+  # prompt, hook, or gate ever guesses with lexicographic `sort -r | head -n 1`.
+  # Fails immediately with an actionable message if multiple `specs/*` directories
+  # exist and nothing disambiguates which one owns this run.
+  - id: pin_feature
+    type: shell
+    run: |
+      if [ -f .specify/scripts/bash/pin-feature.sh ]; then
+        bash .specify/scripts/bash/pin-feature.sh --pin --feature-dir="{{ inputs.feature_dir }}"
+      else
+        printf '%s' "$(find specs -mindepth 1 -maxdepth 1 -type d 2>/dev/null | sort -r | head -n 1 || true)"
+      fi
+
   - id: audit-spec
     type: prompt
     integration: "{{ inputs.integration }}"
@@ -223,9 +243,10 @@ steps:
     timeout: 900
     prompt: |
       ROLE: LEAD REQUIREMENTS & DOMAIN ARCHITECT.
+      ACTIVE FEATURE DIRECTORY: `{{ steps.pin_feature.output.stdout }}`
       Perform an automated Spec Quality & Completeness Audit on the specification (whether generated in this workflow or pre-existing from a prior specify/clarify session):
 
-      1. Inspect `specs/<feature>/spec.md` (or the active feature spec). If `skip_specify` was set to true but no specification exists on disk, stop immediately and report that `specs/<feature>/spec.md` was not found.
+      1. Inspect `{{ steps.pin_feature.output.stdout }}/spec.md` (or `specs/<feature>/spec.md`). If `skip_specify` was set to true but no specification exists on disk, stop immediately and report that `spec.md` was not found.
       2. Verify the specification against deterministic SDD quality criteria:
          - User Stories & Value: Every story defines clear actor, action, and expected business outcome.
          - Acceptance Criteria: Every story includes unambiguous Given/When/Then scenarios.
@@ -367,6 +388,7 @@ steps:
         timeout: 1800
         prompt: |
           ROLE: UI SYSTEMS DESIGN ENGINEER{{ steps.design_role.output.stdout }}.
+          ACTIVE FEATURE DIRECTORY: `{{ steps.pin_feature.output.stdout }}`
           Produce the canonical design artifacts every UI feature needs:
           screens, `tokens.css`, and `routes-manifest.json`. The contracts gate and
           the visual gate run with `--require-ui` and hard-fail without them.
@@ -454,6 +476,7 @@ steps:
         timeout: 1800
         prompt: |
           ROLE: HEURISTIC UX & ACCESSIBILITY (A11Y) AUDITOR.
+          ACTIVE FEATURE DIRECTORY: `{{ steps.pin_feature.output.stdout }}`
           This feature includes UI components.
           Before the human design review gate, perform an Impeccable Design Critique:
 
@@ -533,7 +556,15 @@ steps:
           #
           # Only pending work triggers the verdict. A resume whose tasks are all
           # checked is allowed to touch nothing.
-          TASKS_FILE="$(ls -d specs/*/tasks.md 2>/dev/null | sort -r | head -n 1 || true)"
+          ACTIVE_FEAT=""
+          if [ -f .specify/scripts/bash/pin-feature.sh ]; then
+            ACTIVE_FEAT="$(bash .specify/scripts/bash/pin-feature.sh --print 2>/dev/null || true)"
+          fi
+          if [ -n "$ACTIVE_FEAT" ]; then
+            TASKS_FILE="$ACTIVE_FEAT/tasks.md"
+          else
+            TASKS_FILE="$(ls -d specs/*/tasks.md 2>/dev/null | head -n 1 || true)"
+          fi
           PENDING=0
           if [ -n "$TASKS_FILE" ] && [ -f "$TASKS_FILE" ]; then
             PENDING="$(grep -cE '^[[:space:]]*- \[ \]' "$TASKS_FILE" 2>/dev/null || true)"
@@ -934,6 +965,7 @@ steps:
     timeout: 1500
     prompt: |
       ROLE: LEAD ADVERSARIAL QUALITY AUDITOR (INDEPENDENT QC INSPECTOR).
+      ACTIVE FEATURE DIRECTORY: `{{ steps.pin_feature.output.stdout }}`
       You did NOT write this implementation, and you MUST NOT trust any prior
       self-reported claim in `tasks.md` or the agent's summary.
 
@@ -985,11 +1017,12 @@ steps:
             timeout: 900
             prompt: |
               ROLE: RELIABILITY ENGINEER (POST-AUDIT REPAIR).
+              ACTIVE FEATURE DIRECTORY: `{{ steps.pin_feature.output.stdout }}`
               The independent auditor REJECTED this feature.
 
-              1. Discover the active feature directory under `specs/` (e.g. `specs/001-*`, or inspect `feature_dir` in `.specify/telemetry.jsonl`). Do NOT look for a literal directory named `<feature>`.
-              2. Read `specs/<active-feature>/evidence/verification.json` — the `reasons`
-                 array lists the blocking findings — and `VERIFICATION_REPORT.md`.
+              1. Use the active feature directory `{{ steps.pin_feature.output.stdout }}` (do NOT look for a literal directory named `<feature>`).
+              2. Read `{{ steps.pin_feature.output.stdout }}/evidence/verification.json` — the `reasons`
+                 array lists the blocking findings — and `{{ steps.pin_feature.output.stdout }}/VERIFICATION_REPORT.md`.
               3. Fix the APPLICATION CODE so every blocking reason is closed.
               4. SANDBOX & POLICY MANDATES:
                  - NEVER call `list_directory`, `read_file`, or file tools on `.git/` or `node_modules/` (violates sandbox boundaries). Inspect git state exclusively via terminal: `git status`, `git diff`.
@@ -1007,6 +1040,7 @@ steps:
             timeout: 1500
             prompt: |
               ROLE: LEAD ADVERSARIAL QUALITY AUDITOR (RE-AUDIT AFTER REPAIR).
+              ACTIVE FEATURE DIRECTORY: `{{ steps.pin_feature.output.stdout }}`
               The previous audit REJECTED this feature. Read the previous
               `verification.json` `reasons` and `VERIFICATION_REPORT.md`, then audit
               the CURRENT state FROM SCRATCH. Do not assume the repair worked.

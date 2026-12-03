@@ -217,7 +217,15 @@ export function runCheckBundleBudget(
     }
   }
 
-  featureDir = resolveActiveFeatureDir(cwd, featureDir, env);
+  try {
+    featureDir = resolveActiveFeatureDir(cwd, featureDir, env);
+  } catch (err) {
+    if (err && err.code === 'AMBIGUOUS_FEATURE_DIR') {
+      console.error(err.message);
+      return 2;
+    }
+    throw err;
+  }
   if (!evidenceDir && featureDir) {
     const absFeature = path.isAbsolute(featureDir) ? featureDir : path.join(cwd, featureDir);
     if (fs.existsSync(absFeature) && fs.statSync(absFeature).isDirectory()) {

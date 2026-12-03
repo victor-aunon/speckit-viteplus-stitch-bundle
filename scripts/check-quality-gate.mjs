@@ -106,6 +106,10 @@ export function parseQualityGateArgs(argv, cwd = process.cwd(), env = process.en
     else if (arg === '--no-cache') opts.noCache = true;
   }
 
+  if (opts.help) {
+    return opts;
+  }
+
   if (!opts.scopeDir && env.SPECIFY_SCOPE) {
     opts.scopeDir = env.SPECIFY_SCOPE;
   }
@@ -393,7 +397,16 @@ export function runQualityGate(
     log = (line) => console.log(line),
   } = {}
 ) {
-  const opts = parseQualityGateArgs(argv, cwd, env);
+  let opts;
+  try {
+    opts = parseQualityGateArgs(argv, cwd, env);
+  } catch (err) {
+    if (err && err.code === 'AMBIGUOUS_FEATURE_DIR') {
+      console.error(err.message);
+      return 2;
+    }
+    throw err;
+  }
   if (opts.help) {
     process.stdout.write(HELP_TEXT);
     return 0;

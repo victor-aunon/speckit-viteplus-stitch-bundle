@@ -81,7 +81,15 @@ export function runReconcileTaskLedger(
   const resolveCwd = (p) => (path.isAbsolute(p) ? p : path.join(cwd, p));
 
   if (!featureDir && !tasksFile) {
-    featureDir = resolveActiveFeatureDir(cwd, '', env);
+    try {
+      featureDir = resolveActiveFeatureDir(cwd, '', env);
+    } catch (err) {
+      if (err && err.code === 'AMBIGUOUS_FEATURE_DIR') {
+        errLog(err.message);
+        return 2;
+      }
+      throw err;
+    }
   }
   if (!tasksFile && featureDir) {
     tasksFile = `${featureDir}/tasks.md`;
