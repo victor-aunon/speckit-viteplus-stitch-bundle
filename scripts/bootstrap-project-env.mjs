@@ -60,6 +60,8 @@ const IGNORE_ENTRIES = [
 const SPECIFY_STATE_EXCLUDES = [
   ':(exclude).specify/.repair-loop',
   ':(exclude).specify/.repair-loop/**',
+  ':(exclude).specify/.gate-cache',
+  ':(exclude).specify/.gate-cache/**',
   ':(exclude).specify/.circuit-breaker-state',
   ':(exclude).specify/telemetry.jsonl',
   ':(exclude).specify/workflows/runs',

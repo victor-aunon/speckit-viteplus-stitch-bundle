@@ -28,6 +28,11 @@ import {
   commandExists,
   runToolCapture,
   emitTelemetry,
+  isNoCacheRequested,
+  computeTreeFingerprint,
+  readGateCache,
+  writeGateCache,
+  clearGateCache,
 } from './gate-shared.mjs';
 import { runBlastRadius } from './check-blast-radius.mjs';
 
@@ -57,6 +62,7 @@ Options:
   --feature-dir=<path>  Target feature directory (e.g. specs/001-feature)
   --evidence-dir=<path> Directory to write machine evidence JSON (default: <feature-dir>/evidence)
   --reset-breaker  Reset the consecutive failure circuit breaker counter
+  --no-cache       Bypass tree-fingerprint gate cache and force full re-execution
 
 Exit Codes:
   0                All checks passed successfully
@@ -78,6 +84,7 @@ export function parseQualityGateArgs(argv, cwd = process.cwd(), env = process.en
     allowForeignGit: env.SPECIFY_ALLOW_FOREIGN_GIT === 'true',
     scopeDir: '',
     resetBreaker: false,
+    noCache: isNoCacheRequested(argv, env),
     featureDir: '',
     evidenceDir: '',
   };
@@ -96,6 +103,7 @@ export function parseQualityGateArgs(argv, cwd = process.cwd(), env = process.en
     else if (arg.startsWith('--evidence-dir=')) {
       opts.evidenceDir = arg.slice('--evidence-dir='.length);
     } else if (arg === '--reset-breaker') opts.resetBreaker = true;
+    else if (arg === '--no-cache') opts.noCache = true;
   }
 
   if (!opts.scopeDir && env.SPECIFY_SCOPE) {
@@ -408,6 +416,14 @@ export function runQualityGate(
 
   const projectRoot = resolveProjectRoot(cwd);
   const { gitToplevel, gitOwned } = resolveGitOwnership(projectRoot, env);
+  const resolvedVpBinForCache = commandExists('vp', env) || '';
+  const getCacheParams = () => ({
+    scopeDir,
+    skipTests: opts.skipTests,
+    skipBuild: opts.skipBuild,
+    allowNoTests: opts.allowNoTests,
+    vpBin: resolvedVpBinForCache,
+  });
 
   const emitGateTelemetry = (status, code) => {
     const durMs = Math.max(0, Date.now() - startTimeMs);
@@ -496,7 +512,9 @@ export function runQualityGate(
           }
         : undefined;
 
-    writeEvidenceWithHistory(path.join(evidenceDirAbs, 'quality-gate.json'), {
+    const finalFp = gitOwned ? computeTreeFingerprint(projectRoot, env) : '';
+
+    const written = writeEvidenceWithHistory(path.join(evidenceDirAbs, 'quality-gate.json'), {
       gate: 'check-quality-gate',
       status,
       ...(failedStep !== 'none' ? { failed_step: failedStep } : {}),
@@ -506,6 +524,8 @@ export function runQualityGate(
       ...(gitToplevel ? { git_toplevel: gitToplevel } : {}),
       ...(vpCmd ? { engine: vpCmd } : {}),
       ...(Number.isFinite(parsedTests) ? { tests_executed: parsedTests } : {}),
+      ...(finalFp ? { tree_fingerprint: finalFp } : {}),
+      cached: false,
       ...(failure ? { failure } : {}),
       checks: {
         circuit_breaker: getStatus('circuit_breaker', 0),
@@ -520,6 +540,18 @@ export function runQualityGate(
       },
       evidence_type: 'deterministic_quality_gate',
     });
+
+    if (status === 'passed' && !opts.dryRun && !opts.autoFix && finalFp) {
+      writeGateCache({
+        projectRoot,
+        gate: 'check-quality-gate',
+        treeFingerprint: finalFp,
+        params: getCacheParams(),
+        payload: written,
+      });
+    } else if (status === 'failed') {
+      clearGateCache(projectRoot, 'check-quality-gate');
+    }
   };
 
   // Git ownership check
@@ -636,6 +668,38 @@ export function runQualityGate(
       writeEvidence('failed', 'anti_tampering');
       emitGateTelemetry('failed', 1);
       return 1;
+    }
+  }
+
+  // 3b. Tree-fingerprint cache lookup (only after breaker, blast-radius, deps & anti-tampering pass)
+  if (!opts.dryRun && !opts.autoFix && gitOwned && evidenceDirAbs) {
+    const currentFp = computeTreeFingerprint(projectRoot, env);
+    const cachedPayload = readGateCache({
+      projectRoot,
+      gate: 'check-quality-gate',
+      treeFingerprint: currentFp,
+      params: getCacheParams(),
+      evidencePath: path.join(evidenceDirAbs, 'quality-gate.json'),
+      noCache: opts.noCache,
+      env,
+    });
+    if (cachedPayload) {
+      if (typeof cachedPayload.tests_executed === 'number') {
+        testsExecuted = String(cachedPayload.tests_executed);
+      }
+      writeEvidenceWithHistory(path.join(evidenceDirAbs, 'quality-gate.json'), {
+        ...cachedPayload,
+        tree_fingerprint: currentFp,
+        cached: true,
+      });
+      recordSuccess();
+      emitGateTelemetry('passed', 0);
+      log(
+        `⚡ [QUALITY GATE CACHE HIT]: Working tree & flags unchanged (${currentFp.slice(0, 12)}). Reusing verified pass (pass --no-cache to force re-run).`
+      );
+      log('');
+      log('✅ [QUALITY GATE PASSED]: All deterministic quality checks passed.');
+      return 0;
     }
   }
 

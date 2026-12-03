@@ -13,11 +13,17 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   matchesBashGlob,
+  resolveProjectRoot,
   resolveActiveFeatureDir,
   writeEvidenceWithHistory,
   commandExists,
   runToolCapture,
   emitTelemetry,
+  isNoCacheRequested,
+  computeTreeFingerprint,
+  readGateCache,
+  writeGateCache,
+  clearGateCache,
 } from './gate-shared.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
@@ -38,6 +44,7 @@ Options:
   --strict                Always enforce the total budget, even without a baseline
   --feature-dir=<path>    Feature directory (e.g. specs/001-feature)
   --evidence-dir=<path>   Directory to write machine evidence JSON (default: <feature-dir>/evidence)
+  --no-cache              Bypass tree-fingerprint gate cache and force full rebuild/check
 
 Environment variables (override defaults, below CLI flags):
   BUNDLE_MAX_CHUNK_KB     Per-chunk budget in KB
@@ -189,10 +196,12 @@ export function runCheckBundleBudget(
   if (env.BUNDLE_STRICT === 'true') strict = true;
 
   // 3. CLI flags (highest precedence)
+  let noCache = isNoCacheRequested(argv, env);
   for (const arg of argv) {
     if (arg === '--dry-run') dryRun = true;
     else if (arg === '--skip-build') skipBuild = true;
     else if (arg === '--strict') strict = true;
+    else if (arg === '--no-cache') noCache = true;
     else if (arg.startsWith('--max-chunk-kb=')) {
       maxChunkKb = Number(arg.slice('--max-chunk-kb='.length)) || 0;
     } else if (arg.startsWith('--max-total-kb=')) {
@@ -237,17 +246,32 @@ export function runCheckBundleBudget(
     emitTelemetry(scriptDir, args, { cwd, env });
   };
 
+  const projectRoot = resolveProjectRoot(cwd);
+  const getCacheParams = () => ({
+    maxChunkKb: Number(maxChunkKb) || 0,
+    maxTotalKb: Number(maxTotalKb) || 0,
+    baselineTotalKb: String(baselineTotalKb || ''),
+    toleranceKb: Number(toleranceKb) || 0,
+    ignoreChunks: String(ignoreChunks || ''),
+    distDir,
+    strict: Boolean(strict),
+  });
+
   const writeEvidence = (status) => {
     if (!evidenceDir) return;
     const outPath = path.isAbsolute(evidenceDir)
       ? path.join(evidenceDir, 'bundle-budget.json')
       : path.join(cwd, evidenceDir, 'bundle-budget.json');
 
-    writeEvidenceWithHistory(
+    const finalFp = computeTreeFingerprint(projectRoot, env);
+
+    const written = writeEvidenceWithHistory(
       outPath,
       {
         gate: 'check-bundle-budget',
         status,
+        ...(finalFp ? { tree_fingerprint: finalFp } : {}),
+        cached: false,
         metrics: {
           max_chunk_kb: Number(maxChunkKb) || 0,
           largest_chunk_kb: Number(largestChunkKb) || 0,
@@ -263,11 +287,52 @@ export function runCheckBundleBudget(
       },
       ['timestamp', 'previous_status']
     );
+
+    if (status === 'passed' && !dryRun && !skipBuild && finalFp) {
+      writeGateCache({
+        projectRoot,
+        gate: 'check-bundle-budget',
+        treeFingerprint: finalFp,
+        params: getCacheParams(),
+        payload: written,
+      });
+    } else if (status === 'failed') {
+      clearGateCache(projectRoot, 'check-bundle-budget');
+    }
   };
 
   log('======================================================================');
   log('[PERFORMANCE GATE] Checking Production Bundle Budget');
   log('======================================================================');
+
+  if (!dryRun && !skipBuild && evidenceDir) {
+    const outPath = path.isAbsolute(evidenceDir)
+      ? path.join(evidenceDir, 'bundle-budget.json')
+      : path.join(cwd, evidenceDir, 'bundle-budget.json');
+    const currentFp = computeTreeFingerprint(projectRoot, env);
+    const cachedPayload = readGateCache({
+      projectRoot,
+      gate: 'check-bundle-budget',
+      treeFingerprint: currentFp,
+      params: getCacheParams(),
+      evidencePath: outPath,
+      noCache,
+      env,
+    });
+    if (cachedPayload) {
+      writeEvidenceWithHistory(
+        outPath,
+        { ...cachedPayload, tree_fingerprint: currentFp, cached: true },
+        ['timestamp', 'previous_status']
+      );
+      emitGateTelemetry('passed', 0);
+      log(
+        `⚡ [PERFORMANCE GATE CACHE HIT]: Working tree & budgets unchanged (${currentFp.slice(0, 12)}). Reusing verified pass (pass --no-cache to force re-run).`
+      );
+      log('✅ [PERFORMANCE GATE PASSED]: Bundle size is strictly within budget.');
+      return 0;
+    }
+  }
 
   // 1. Execute production build if not skipped
   if (!skipBuild) {

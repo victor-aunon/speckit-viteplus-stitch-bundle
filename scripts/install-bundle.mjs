@@ -78,6 +78,7 @@ const STATE_IGNORE_BLOCK = `${STATE_IGNORE_MARKER}
 # own .gitignore inside .repair-loop/ so that directory stays out of git even if
 # this block is lost.
 .repair-loop/
+.gate-cache/
 .circuit-breaker-state
 workflows/runs/
 telemetry.jsonl
