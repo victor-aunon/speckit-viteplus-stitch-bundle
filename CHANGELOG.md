@@ -5,8 +5,55 @@ All notable changes to the `viteplus-stitch` Spec Kit bundle are documented here
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The installer resolves `bundle.version` from `bundle.yml`, so a release bump is a
-one-file change plus this changelog.
+The installer resolves `bundle.version` from `bundle.yml` (`tests/manifest.test.ts`
+keeps `bundle.yml`, `workflow.yml`, `package.json` and `package-lock.json` aligned).
+
+## [3.0.0] - 2026-12-03
+
+### Changed
+
+- **Native zero-dependency ESM (`.mjs`) gate core with POSIX `.sh` wrappers.** All 16
+  Node-backed quality gates, installer logic (`install-bundle.mjs`), manifest
+  reconcilers, and workflow utilities migrated from hybrid Bash + inline `node -e`
+  heredocs into pure, directly unit-testable ESM modules sharing a single source of
+  truth (`scripts/gate-shared.mjs`), while retaining 100% backwards-compatible `.sh`
+  CLI entrypoints for hooks and CI pipelines.
+- **Modular documentation.** Split the 1,200+ line `README.md` into a concise
+  overview backed by three focused guides under `docs/`
+  (`architecture-and-profiles.md`, `gates-cli-reference.md`, and
+  `operations-and-troubleshooting.md`).
+
+### Added
+
+- **Evidence-driven dynamic repair brief (`build-repair-brief.sh`).** Replaces the
+  static 110-line repair playbook in `repair_agent` with a dynamic diagnostic brief
+  computed from `specs/<feature>/evidence/*.json`, surfacing only active failing
+  gates, truncated failure log tails, unchecked task owners, and targeted remediation
+  rules.
+- **Anti-tampering tree-fingerprint gate cache (`.specify/.gate-cache/`).** Heavy
+  gates (`check-quality-gate`, `check-bundle-budget`, `check-contracts`,
+  `verify-stitch-design`) skip redundant re-execution across `repair_gates` passes
+  only when both the SHA-256 working-tree fingerprint matches **and**
+  `evidence/<gate>.json` exists on disk with `status: "passed"`. Supports
+  `--no-cache` and `SPECIFY_NO_GATE_CACHE=1`.
+- **Deterministic active feature pinning (`pin-feature.sh` & `feature_dir` input).**
+  Snapshots pre-existing `specs/*` folders before `speckit.specify` and pins the
+  active feature in `.specify/.active-feature`, replacing silent lexicographic
+  `sort -r | head -n 1` guessing across all gates and `design-audit.spec.ts` with
+  hard `exit 2` disambiguation when multiple features exist.
+- **Remote branch installation flag (`install.sh --branch=<name>`).** Allows piped
+  `curl ... | bash -s -- --branch=<ref>` installations to test unmerged branches
+  without falling back to `main` (also reads `SPECIFY_BUNDLE_BRANCH`).
+
+### Fixed
+
+- **Reference starter alignment across all 4 `examples/` archetypes.** Added v3
+  machine-local `.specify/` state rules to `.gitignore` and
+  `bootstrap-project-env.mjs`, aligned `env.ts` contracts (`JWT_ISSUER`,
+  `NEXT_PUBLIC_STRIPE_KEY`), fixed Next.js hybrid Clean Architecture scope
+  (`src/features/pricing,src/app/pricing`), replaced hardcoded `specs/habits/` in
+  `2-react-vite/spec.input.txt`, added `src/core/*` to `SHARED_SCOPE_PATTERNS`, and
+  pinned all four starter contracts in `tests/examples-integrity.test.ts`.
 
 ## [2.2.18] - 2026-12-01
 
@@ -198,7 +245,6 @@ layout):
   gates and writing the verdict — a coin flip. `verify` and `verify_retry` are now
   1500 s. The repair window stays at 900 s: that ceiling exists to bound a hang,
   and it is the one the cost model depends on.
-## [Unreleased]
 
 ### Documented
 
