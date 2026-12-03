@@ -1,3 +1,9 @@
+<div align="center">
+
+![Vite+ & Stitch Quality Workflow for Spec Kit](./assets/banner.svg)
+
+</div>
+
 # Vite+ & Stitch Quality Workflow for Spec Kit
 
 Deterministic Spec-Driven Development (SDD) workflow bundle for high-fidelity web applications and backend services, powered by **Vite+ (`vp`)**, **Clean Architecture vertical slices**, **Google Stitch MCP**, **Impeccable UI craft**, and **anti-tampering machine quality gates**.

@@ -1,0 +1,351 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" version="1.1" viewBox="0 0 1200 560" width="1200" height="560" style="background:#080C14; font-family:-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Inter', 'Helvetica Neue', sans-serif;">
+  <defs>
+    <!-- Background Gradients -->
+    <radialGradient id="bgGlowLeft" cx="18%" cy="38%" r="52%">
+      <stop offset="0%" stop-color="#1E3A8A" stop-opacity="0.35" />
+      <stop offset="60%" stop-color="#0E1E38" stop-opacity="0.12" />
+      <stop offset="100%" stop-color="#080C14" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bgGlowRight" cx="76%" cy="48%" r="55%">
+      <stop offset="0%" stop-color="#581C87" stop-opacity="0.4" />
+      <stop offset="45%" stop-color="#1E1B4B" stop-opacity="0.2" />
+      <stop offset="100%" stop-color="#080C14" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="bgGlowEmerald" cx="72%" cy="32%" r="35%">
+      <stop offset="0%" stop-color="#059669" stop-opacity="0.28" />
+      <stop offset="70%" stop-color="#064E3B" stop-opacity="0.06" />
+      <stop offset="100%" stop-color="#080C14" stop-opacity="0" />
+    </radialGradient>
+
+    <!-- Technical Blueprint Grid -->
+    <pattern id="microGrid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#1E293B" stroke-width="0.5" stroke-opacity="0.4" />
+    </pattern>
+    <pattern id="macroGrid" width="100" height="100" patternUnits="userSpaceOnUse">
+      <rect width="100" height="100" fill="url(#microGrid)" />
+      <path d="M 100 0 L 0 0 0 100" fill="none" stroke="#334155" stroke-width="0.8" stroke-opacity="0.55" />
+      <circle cx="0" cy="0" r="1.5" fill="#64748B" fill-opacity="0.6" />
+    </pattern>
+
+    <!-- Brand & Accent Gradients -->
+    <linearGradient id="viteStitchGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" />
+      <stop offset="35%" stop-color="#818CF8" />
+      <stop offset="70%" stop-color="#C084FC" />
+      <stop offset="100%" stop-color="#F472B6" />
+    </linearGradient>
+
+    <linearGradient id="borderGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.7" />
+      <stop offset="30%" stop-color="#6366F1" stop-opacity="0.35" />
+      <stop offset="70%" stop-color="#A855F7" stop-opacity="0.45" />
+      <stop offset="100%" stop-color="#10B981" stop-opacity="0.75" />
+    </linearGradient>
+
+    <linearGradient id="laserBeamGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#10B981" stop-opacity="0" />
+      <stop offset="15%" stop-color="#34D399" stop-opacity="0.85" />
+      <stop offset="50%" stop-color="#A7F3D0" stop-opacity="1" />
+      <stop offset="85%" stop-color="#10B981" stop-opacity="0.85" />
+      <stop offset="100%" stop-color="#059669" stop-opacity="0" />
+    </linearGradient>
+
+    <linearGradient id="coreGoldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#FDE68A" />
+      <stop offset="50%" stop-color="#F59E0B" />
+      <stop offset="100%" stop-color="#10B981" />
+    </linearGradient>
+
+    <!-- Glowing Filters -->
+    <filter id="neonGlowEmerald" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="neonGlowCyan" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="4.5" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+
+    <filter id="cardShadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="12" stdDeviation="16" flood-color="#000000" flood-opacity="0.7" />
+    </filter>
+  </defs>
+
+  <!-- 1. Canvas Base & Atmospheric Lighting -->
+  <rect width="1200" height="560" fill="#080C14" />
+  <rect width="1200" height="560" fill="url(#bgGlowLeft)" />
+  <rect width="1200" height="560" fill="url(#bgGlowRight)" />
+  <rect width="1200" height="560" fill="url(#bgGlowEmerald)" />
+
+  <!-- 2. Technical Blueprint Grid -->
+  <rect x="16" y="16" width="1168" height="528" fill="url(#macroGrid)" opacity="0.65" />
+
+  <!-- 3. Architectural CAD Outer Frame & Coordinate Ticks -->
+  <path d="M 36 20 L 1164 20 L 1180 36 L 1180 524 L 1164 540 L 36 540 L 20 524 L 20 36 Z" 
+        fill="none" stroke="url(#borderGrad)" stroke-width="1.3" />
+  
+  <rect x="28" y="28" width="1144" height="504" fill="none" stroke="#1E293B" stroke-width="0.8" stroke-dasharray="8 6" opacity="0.5" />
+
+  <!-- Precision Corner Caliper Ticks -->
+  <g stroke="#38BDF8" stroke-width="1.5" opacity="0.85">
+    <path d="M 20 44 L 20 20 L 44 20" fill="none" />
+    <path d="M 1180 44 L 1180 20 L 1156 20" fill="none" />
+    <path d="M 20 516 L 20 540 L 44 540" fill="none" />
+    <path d="M 1180 516 L 1180 540 L 1156 540" fill="none" />
+  </g>
+
+  <!-- ========================================================================= -->
+  <!-- 4. RIGHT SIDE: THE CLEAN ARCHITECTURE CITADEL & QUALITY GATE ENGINE      -->
+  <!-- ========================================================================= -->
+  <g id="architectural-citadel" transform="translate(875, 275)">
+    <!-- Base Depth / Ground Matrix Shadow -->
+    <ellipse cx="0" cy="130" rx="240" ry="85" fill="#030712" opacity="0.9" filter="url(#cardShadow)" />
+    
+    <!-- Concentric Architectural Hexagonal Slices (3D Extruded) -->
+  <g opacity="0.85">
+    <polygon points="-194.9,126.9 0.0,188.8 0.0,206.8 -194.9,144.9" fill="#3B0764" />
+    <polygon points="0.0,188.8 194.9,126.9 194.9,144.9 0.0,206.8" fill="#581C87" />
+    <polygon points="194.9,3.1 194.9,126.9 0.0,188.8 -194.9,126.9 -194.9,3.1 -0.0,-58.8" fill="#0B132B" stroke="#A855F7" stroke-width="1.8" />
+  </g>
+  <g opacity="0.9">
+    <polygon points="-142.9,80.4 0.0,125.8 0.0,147.8 -142.9,102.4" fill="#0369A1" />
+    <polygon points="0.0,125.8 142.9,80.4 142.9,102.4 0.0,147.8" fill="#0284C7" />
+    <polygon points="142.9,-10.4 142.9,80.4 0.0,125.8 -142.9,80.4 -142.9,-10.4 -0.0,-55.8" fill="#0F172A" stroke="#38BDF8" stroke-width="1.8" />
+  </g>
+  <g opacity="0.95">
+    <polygon points="-95.3,35.2 0.0,65.5 0.0,91.5 -95.3,61.2" fill="#312E81" />
+    <polygon points="0.0,65.5 95.3,35.2 95.3,61.2 0.0,91.5" fill="#4338CA" />
+    <polygon points="95.3,-25.2 95.3,35.2 0.0,65.5 -95.3,35.2 -95.3,-25.3 -0.0,-55.5" fill="#1E1B4B" stroke="#818CF8" stroke-width="2.0" />
+  </g>
+  <g opacity="1.0">
+    <polygon points="-45.0,-20.7 0.0,-6.4 0.0,35.6 -45.0,21.3" fill="#064E3B" />
+    <polygon points="0.0,-6.4 45.0,-20.7 45.0,21.3 0.0,35.6" fill="#047857" />
+    <polygon points="45.0,-49.3 45.0,-20.7 0.0,-6.4 -45.0,-20.7 -45.0,-49.3 -0.0,-63.6" fill="url(#coreGoldGrad)" stroke="#10B981" stroke-width="2.2" />
+  </g>
+
+    <!-- Label on Top Face of Domain Core Crystal -->
+    <text x="0" y="3" font-family="'JetBrains Mono', monospace" font-size="9.5" font-weight="800" fill="#064E3B" text-anchor="middle" letter-spacing="1.2">DOMAIN</text>
+
+    <!-- Layer Badges (Floating on Isometric Orbit) -->
+    <g font-family="'JetBrains Mono', monospace" font-size="9" font-weight="600">
+      <!-- UI Ring Label -->
+      <g transform="translate(140, 90)">
+        <rect width="90" height="20" rx="4" fill="#180B2E" stroke="#A855F7" stroke-width="1.2" />
+        <text x="45" y="14" fill="#E9D5FF" text-anchor="middle">UI / STITCH</text>
+      </g>
+
+      <!-- Infra Ring Label -->
+      <g transform="translate(-230, 65)">
+        <rect width="102" height="20" rx="4" fill="#082F49" stroke="#38BDF8" stroke-width="1.2" />
+        <text x="51" y="14" fill="#BAE6FD" text-anchor="middle">INFRASTRUCTURE</text>
+      </g>
+
+      <!-- App Ring Label -->
+      <g transform="translate(105, 30)">
+        <rect width="92" height="20" rx="4" fill="#1E1B4B" stroke="#818CF8" stroke-width="1.2" />
+        <text x="46" y="14" fill="#C7D2FE" text-anchor="middle">APPLICATION</text>
+      </g>
+    </g>
+
+    <!-- Ray Tracing Lines Connecting Clean Slices -->
+    <g stroke="#38BDF8" stroke-width="0.8" stroke-dasharray="3 3" opacity="0.45">
+      <line x1="0" y1="26" x2="0" y2="130" />
+      <line x1="-48" y1="42" x2="-180" y2="115" />
+      <line x1="48" y1="42" x2="180" y2="115" />
+      <line x1="0" y1="-25" x2="0" y2="-90" />
+    </g>
+
+    <!-- 5. LASER QUALITY GATE SCANNER (Deterministic Barrier) -->
+    <g id="laser-quality-gate" transform="translate(-115, -170)">
+      <!-- Vertical Laser Beam Plane -->
+      <line x1="0" y1="0" x2="0" y2="340" stroke="url(#laserBeamGrad)" stroke-width="3" filter="url(#neonGlowEmerald)" />
+      <line x1="0" y1="0" x2="0" y2="340" stroke="#ECFDF5" stroke-width="1" />
+      
+      <!-- Precision Scan Ticks along the Laser -->
+      <g stroke="#10B981" stroke-width="1.2">
+        <line x1="-8" y1="60" x2="8" y2="60" />
+        <line x1="-5" y1="90" x2="5" y2="90" />
+        <line x1="-12" y1="120" x2="12" y2="120" />
+        <line x1="-5" y1="150" x2="5" y2="150" />
+        <line x1="-12" y1="180" x2="12" y2="180" />
+        <line x1="-5" y1="210" x2="5" y2="210" />
+        <line x1="-8" y1="240" x2="8" y2="240" />
+      </g>
+
+      <!-- Telemetry Data Matrix Box Floating next to Laser -->
+      <g transform="translate(18, 50)" filter="url(#cardShadow)">
+        <rect width="186" height="152" rx="8" fill="#0B1322" fill-opacity="0.94" stroke="#10B981" stroke-width="1.2" />
+        
+        <!-- Header of HUD -->
+        <rect width="186" height="28" rx="8" fill="#064E3B" fill-opacity="0.55" />
+        <circle cx="14" cy="14" r="4.5" fill="#34D399" filter="url(#neonGlowEmerald)" />
+        <text x="26" y="18" font-family="'JetBrains Mono', monospace" font-size="10" font-weight="700" fill="#6EE7B7" letter-spacing="0.5">GATE 01: ARMED</text>
+
+        <!-- Machine-Proof Telemetry Checks -->
+        <g font-family="'JetBrains Mono', monospace" font-size="9" font-weight="500" fill="#E2E8F0">
+          <text x="12" y="48"><tspan fill="#34D399">✓</tspan> Oxfmt + Oxlint: 0 err</text>
+          <text x="12" y="68"><tspan fill="#34D399">✓</tspan> Cyclomatic: max 8 ≤ 10</text>
+          <text x="12" y="88"><tspan fill="#34D399">✓</tspan> Typed Env: Guarded</text>
+          <text x="12" y="108"><tspan fill="#34D399">✓</tspan> Ghost Classes: 0</text>
+          <text x="12" y="128"><tspan fill="#34D399">✓</tspan> Stitch Token Drift: 0%</text>
+        </g>
+        
+        <!-- Bottom Seal -->
+        <path d="M 0 138 L 186 138" stroke="#1E293B" stroke-width="0.8" />
+        <text x="93" y="147" font-family="'JetBrains Mono', monospace" font-size="8" fill="#94A3B8" text-anchor="middle">MACHINE EVIDENCE SEAL</text>
+      </g>
+    </g>
+
+    <!-- Floating UI Artifact Preview Card (Stitch Studio) -->
+    <g transform="translate(45, -145)" filter="url(#cardShadow)">
+      <rect width="168" height="114" rx="10" fill="#0F172A" fill-opacity="0.92" stroke="#A855F7" stroke-width="1.2" />
+      <rect width="168" height="24" rx="10" fill="#3B0764" fill-opacity="0.65" />
+      
+      <!-- Window Controls -->
+      <circle cx="14" cy="12" r="3" fill="#EF4444" />
+      <circle cx="24" cy="12" r="3" fill="#F59E0B" />
+      <circle cx="34" cy="12" r="3" fill="#10B981" />
+      <text x="88" y="15" font-family="'JetBrains Mono', monospace" font-size="8" fill="#E9D5FF" text-anchor="middle">STITCH STUDIO CRAFT</text>
+
+      <!-- UI Wireframe Shapes inside preview -->
+      <rect x="14" y="34" width="75" height="8" rx="3" fill="#A855F7" fill-opacity="0.45" />
+      <rect x="14" y="48" width="140" height="20" rx="4" fill="#1E293B" stroke="#64748B" stroke-width="0.5" />
+      <rect x="20" y="54" width="42" height="8" rx="2" fill="#38BDF8" fill-opacity="0.75" />
+      
+      <rect x="14" y="76" width="65" height="24" rx="6" fill="#10B981" fill-opacity="0.25" stroke="#10B981" stroke-width="0.8" />
+      <text x="46" y="91" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="700" fill="#6EE7B7" text-anchor="middle">VERIFIED</text>
+      
+      <rect x="87" y="76" width="67" height="24" rx="6" fill="#6366F1" fill-opacity="0.2" stroke="#818CF8" stroke-width="0.8" />
+      <text x="120" y="91" font-family="'JetBrains Mono', monospace" font-size="8" font-weight="600" fill="#C7D2FE" text-anchor="middle">NO DRIFT</text>
+    </g>
+  </g>
+
+  <!-- ========================================================================= -->
+  <!-- 5. LEFT SIDE: CORE PROPOSITION, HERO TYPOGRAPHY & ARCHITECTURAL PILLARS   -->
+  <!-- ========================================================================= -->
+
+  <!-- Top Metadata Badge -->
+  <g transform="translate(64, 64)">
+    <rect width="255" height="28" rx="14" fill="#0F172A" stroke="#38BDF8" stroke-width="1" stroke-opacity="0.6" />
+    <circle cx="16" cy="14" r="4.5" fill="#10B981" filter="url(#neonGlowEmerald)" />
+    <text x="28" y="18" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700" fill="#38BDF8" letter-spacing="1">
+      SPEC KIT • QUALITY BUNDLE
+    </text>
+  </g>
+
+  <!-- Main Hero Titles -->
+  <g transform="translate(64, 168)">
+    <text x="0" y="0" font-size="54" font-weight="900" letter-spacing="-1.8" fill="url(#viteStitchGrad)">
+      VITE+ &amp; STITCH
+    </text>
+    <text x="0" y="44" font-size="30" font-weight="800" letter-spacing="-0.5" fill="#F8FAFC">
+      QUALITY WORKFLOW RUNTIME
+    </text>
+  </g>
+
+  <!-- Architectural Narrative Subtitle -->
+  <g transform="translate(64, 246)" font-size="14.5" fill="#94A3B8" line-height="24">
+    <text x="0" y="0" font-weight="500">Deterministic Spec-Driven Development (SDD) for high-fidelity web apps.</text>
+    <text x="0" y="24" font-weight="400">Enforces Clean Architecture boundaries, Rust-powered gates, zero ghost classes,</text>
+    <text x="0" y="48" font-weight="400">and machine-generated evidence. <tspan fill="#34D399" font-weight="600">No subjective claims. No lying green.</tspan></text>
+  </g>
+
+  <!-- The Four Architectural Pillars (2x2 Grid) -->
+  <g transform="translate(64, 330)">
+    <!-- Pillar 1: Vite+ (vp) -->
+    <g transform="translate(0, 0)">
+      <rect width="234" height="52" rx="8" fill="#0B1325" stroke="#38BDF8" stroke-width="1" stroke-opacity="0.5" />
+      <rect x="8" y="10" width="32" height="32" rx="6" fill="#0369A1" fill-opacity="0.4" />
+      <text x="24" y="31" font-size="16" text-anchor="middle">⚡</text>
+      <text x="48" y="24" font-size="12" font-weight="700" fill="#F1F5F9">Vite+ (vp) Core</text>
+      <text x="48" y="39" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#38BDF8">Oxfmt • Oxlint • Airbnb</text>
+    </g>
+
+    <!-- Pillar 2: Clean Architecture -->
+    <g transform="translate(248, 0)">
+      <rect width="234" height="52" rx="8" fill="#0F132C" stroke="#818CF8" stroke-width="1" stroke-opacity="0.5" />
+      <rect x="8" y="10" width="32" height="32" rx="6" fill="#4338CA" fill-opacity="0.4" />
+      <text x="24" y="31" font-size="16" text-anchor="middle">🏛️</text>
+      <text x="48" y="24" font-size="12" font-weight="700" fill="#F1F5F9">Clean Architecture</text>
+      <text x="48" y="39" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#818CF8">Vertical Slices Enforced</text>
+    </g>
+
+    <!-- Pillar 3: Google Stitch UI Craft -->
+    <g transform="translate(0, 62)">
+      <rect width="234" height="52" rx="8" fill="#1C0E28" stroke="#EC4899" stroke-width="1" stroke-opacity="0.5" />
+      <rect x="8" y="10" width="32" height="32" rx="6" fill="#9D174D" fill-opacity="0.4" />
+      <text x="24" y="31" font-size="16" text-anchor="middle">🎨</text>
+      <text x="48" y="24" font-size="12" font-weight="700" fill="#F1F5F9">Stitch UI Craft</text>
+      <text x="48" y="39" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#F472B6">0-Drift Design Tokens</text>
+    </g>
+
+    <!-- Pillar 4: Deterministic Definition of Done -->
+    <g transform="translate(248, 62)">
+      <rect width="234" height="52" rx="8" fill="#061E1A" stroke="#10B981" stroke-width="1" stroke-opacity="0.6" />
+      <rect x="8" y="10" width="32" height="32" rx="6" fill="#065F46" fill-opacity="0.5" />
+      <text x="24" y="31" font-size="16" text-anchor="middle">🛡️</text>
+      <text x="48" y="24" font-size="12" font-weight="700" fill="#F1F5F9">Evidence Gates</text>
+      <text x="48" y="39" font-family="'JetBrains Mono', monospace" font-size="9.5" fill="#34D399">Machine Proof Artifacts</text>
+    </g>
+  </g>
+
+  <!-- ========================================================================= -->
+  <!-- 6. BOTTOM ORCHESTRATION PIPELINE BAR                                      -->
+  <!-- ========================================================================= -->
+  <g transform="translate(64, 465)">
+    <!-- Pipeline Bus Container -->
+    <rect width="1072" height="42" rx="8" fill="#0A101D" stroke="#1E293B" stroke-width="1" />
+    
+    <!-- Step 1 -->
+    <g transform="translate(20, 12)">
+      <circle cx="9" cy="9" r="8" fill="#0284C7" />
+      <text x="9" y="12.5" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="800" fill="#FFFFFF" text-anchor="middle">1</text>
+      <text x="26" y="12.5" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#E2E8F0">SPEC AUDIT</text>
+    </g>
+
+    <path d="M 145 21 L 185 21" stroke="#334155" stroke-width="1.5" stroke-dasharray="3 3" />
+
+    <!-- Step 2 -->
+    <g transform="translate(195, 12)">
+      <circle cx="9" cy="9" r="8" fill="#7C3AED" />
+      <text x="9" y="12.5" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="800" fill="#FFFFFF" text-anchor="middle">2</text>
+      <text x="26" y="12.5" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#E2E8F0">STITCH DESIGN CRITIQUE</text>
+    </g>
+
+    <path d="M 395 21 L 435 21" stroke="#334155" stroke-width="1.5" stroke-dasharray="3 3" />
+
+    <!-- Step 3 -->
+    <g transform="translate(445, 12)">
+      <circle cx="9" cy="9" r="8" fill="#BE185D" />
+      <text x="9" y="12.5" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="800" fill="#FFFFFF" text-anchor="middle">3</text>
+      <text x="26" y="12.5" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#E2E8F0">EPHEMERAL SUBAGENTS</text>
+    </g>
+
+    <path d="M 630 21 L 670 21" stroke="#334155" stroke-width="1.5" stroke-dasharray="3 3" />
+
+    <!-- Step 4 -->
+    <g transform="translate(680, 12)">
+      <circle cx="9" cy="9" r="8" fill="#047857" />
+      <text x="9" y="12.5" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="800" fill="#FFFFFF" text-anchor="middle">4</text>
+      <text x="26" y="12.5" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="600" fill="#E2E8F0">VITE+ QUALITY GATES</text>
+    </g>
+
+    <path d="M 855 21 L 895 21" stroke="#334155" stroke-width="1.5" stroke-dasharray="3 3" />
+
+    <!-- Step 5 (Final Seal) -->
+    <g transform="translate(905, 12)">
+      <circle cx="9" cy="9" r="8" fill="#059669" filter="url(#neonGlowEmerald)" />
+      <text x="9" y="12.5" font-family="'JetBrains Mono', monospace" font-size="9" font-weight="800" fill="#FFFFFF" text-anchor="middle">✓</text>
+      <text x="26" y="12.5" font-family="'JetBrains Mono', monospace" font-size="10.5" font-weight="700" fill="#34D399">MACHINE DoD PROOF</text>
+    </g>
+  </g>
+</svg>
