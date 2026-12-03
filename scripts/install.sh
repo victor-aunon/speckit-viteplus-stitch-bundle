@@ -13,7 +13,7 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" 2>/dev/null && pwd || pwd)"
 BUNDLE_ROOT="$(cd "$SCRIPT_DIR/.." 2>/dev/null && pwd || pwd)"
 
 GITHUB_REPO="victor-aunon/speckit-viteplus-stitch-bundle"
-REMOTE_BRANCH="main"
+REMOTE_BRANCH="${SPECIFY_BUNDLE_BRANCH:-main}"
 
 RELEASE_TAG=""
 ZIP_FILE=""
@@ -28,6 +28,9 @@ for arg in "$@"; do
       ;;
     --profile=*)
       PROFILE="${arg#*=}"
+      ;;
+    --branch=*)
+      REMOTE_BRANCH="${arg#*=}"
       ;;
     --allow-toolchain-downgrade)
       TOOLCHAIN_DOWNGRADE_ARGS+=(--allow-toolchain-downgrade)
@@ -44,6 +47,7 @@ for arg in "$@"; do
       echo "Options:"
       echo "  --target-dir=<path>    Target directory of the project (default: current directory)"
       echo "  --profile=<profile>    Project profile: api, react, vanilla, or fullstack (default: auto-detected)"
+      echo "  --branch=<branch>      Install from a specific GitHub branch when piped (default: main)"
       echo "  --release=<tag>        Install from a specific GitHub Release tag (e.g. v1.0.0)"
       echo "  --zip=<path>           Install from a locally downloaded release .zip file"
       echo "  --allow-toolchain-downgrade  Move vite back to the bundle pin even when the"
