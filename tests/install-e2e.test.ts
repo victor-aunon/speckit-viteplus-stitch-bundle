@@ -685,4 +685,66 @@ hooks:
       removeDir(tempDir);
     }
   });
+
+  it.skipIf(!bashHasCommand('tar'))(
+    'supports piped stdin installation from a feature branch via bash -s -- --branch=<ref>',
+    () => {
+      const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'speckit-piped-branch-'));
+      try {
+        const archiveStage = path.join(tempDir, 'stage', 'speckit-viteplus-stitch-bundle-refactor-mjs-gate-core');
+        const targetDir = path.join(tempDir, 'target');
+        const fakeBin = path.join(tempDir, 'bin');
+        fs.mkdirSync(archiveStage, { recursive: true });
+        fs.mkdirSync(targetDir, { recursive: true });
+        fs.mkdirSync(fakeBin, { recursive: true });
+
+        const bundleRoot = path.resolve(__dirname, '..');
+        for (const entry of ['bundle.yml', 'extensions', 'scripts', 'templates', 'workflows']) {
+          fs.cpSync(path.join(bundleRoot, entry), path.join(archiveStage, entry), {
+            recursive: true,
+          });
+        }
+
+        const tarballPath = path.join(tempDir, 'branch.tar.gz');
+        execFileSync('tar', [
+          '-czf',
+          tarballPath,
+          '-C',
+          path.join(tempDir, 'stage'),
+          'speckit-viteplus-stitch-bundle-refactor-mjs-gate-core',
+        ]);
+
+        const curlLog = path.join(tempDir, 'curl-args.txt');
+        const fakeCurl = path.join(fakeBin, 'curl');
+        fs.writeFileSync(
+          fakeCurl,
+          `#!/usr/bin/env bash\nprintf '%s\\n' "$@" > "${curlLog}"\ncat "${tarballPath}"\n`,
+          { mode: 0o755 }
+        );
+
+        const scriptBody = fs.readFileSync(installScript, 'utf8');
+        const output = execFileSync(
+          'bash',
+          ['-s', '--', '--branch=refactor/mjs-gate-core', '--profile=react'],
+          {
+            cwd: targetDir,
+            input: scriptBody,
+            encoding: 'utf8',
+            env: { ...process.env, PATH: `${fakeBin}:${process.env.PATH}` },
+          }
+        );
+
+        expect(fs.readFileSync(curlLog, 'utf8')).toContain(
+          'https://github.com/victor-aunon/speckit-viteplus-stitch-bundle/archive/refs/heads/refactor/mjs-gate-core.tar.gz'
+        );
+        expect(output).toContain('branch: refactor/mjs-gate-core');
+        expect(output).toContain('Installation of viteplus-stitch completed successfully');
+        expect(fs.readFileSync(path.join(targetDir, 'AGENTS.md'), 'utf8')).toContain(
+          'React & Stitch UI Profile'
+        );
+      } finally {
+        removeDir(tempDir);
+      }
+    }
+  );
 });
