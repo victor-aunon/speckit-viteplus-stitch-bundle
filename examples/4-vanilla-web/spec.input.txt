@@ -31,7 +31,7 @@ A modern, lightweight, accessible web component system built without frontend fr
   Then 100% of referenced classes (e.g. .modal-card, .toast-item) exist in src/styles/dialog.css with zero missing declarations.
 
 ## 5. Technical Constraints & Quality Gates
-- Zero frontend frameworks: No React, Vue, Svelte, or external runtime dependencies.
+- Modular Clean Architecture under src/features/dialog/ (domain, application, ui) with zero frontend frameworks (no React, Vue, Svelte, or external runtime dependencies).
 - Complete Ghost Classes compliance: No unmapped dynamic class names.
 - Native WCAG 2.1 AA accessibility: Support for aria-labelledby, aria-modal="true", and @media (prefers-reduced-motion: reduce).
 - Centralized environment access strictly via src/config/env.ts.

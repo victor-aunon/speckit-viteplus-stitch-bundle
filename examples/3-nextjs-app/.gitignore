@@ -14,6 +14,7 @@ coverage/
 
 # Framework build output
 .next/
+next-env.d.ts
 .nuxt/
 .astro/
 .svelte-kit/
@@ -28,9 +29,14 @@ playwright-report/
 test-results/
 .vite/
 
-# Workflow run state and machine telemetry (they store agent transcripts)
+# Workflow run state, local gate cache, and machine telemetry (never committed)
 .specify/workflows/runs/
 .specify/telemetry.jsonl
+.specify/.repair-loop/
+.specify/.gate-cache/
+.specify/.active-feature
+.specify/.pre-specify-specs.json
+.specify/.circuit-breaker-state
 
 *.local
 .DS_Store

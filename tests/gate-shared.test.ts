@@ -52,6 +52,7 @@ describe('gate-shared.mjs', () => {
     ).toBe(true);
     expect(isInScopePath('src/features/auth/login.ts', 'src/features/billing')).toBe(false);
 
+    expect(isSharedScopePath('src/core/errors/AppError.ts')).toBe(true);
     expect(isSharedScopePath('src/config/env.ts')).toBe(true);
     expect(isSharedScopePath('src/config/nested/db.ts')).toBe(true);
     expect(isSharedScopePath('src/main.tsx')).toBe(true);

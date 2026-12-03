@@ -66,12 +66,17 @@ describe('Examples Reference Architecture Integrity', () => {
         `${eg.id}/.gitignore must not rely on negation whitelisting`
       ).toEqual([]);
 
-      // Artifacts that must never reach a baseline commit.
+      // Artifacts and machine-local v3 workflow state that must never reach a baseline commit.
       for (const required of [
         'node_modules/',
         'dist/',
         '.specify/workflows/runs/',
         '.specify/telemetry.jsonl',
+        '.specify/.repair-loop/',
+        '.specify/.gate-cache/',
+        '.specify/.active-feature',
+        '.specify/.pre-specify-specs.json',
+        '.specify/.circuit-breaker-state',
         'playwright-report/',
         'test-results/',
       ]) {
@@ -84,6 +89,57 @@ describe('Examples Reference Architecture Integrity', () => {
         expect(rules, `${eg.id}/.gitignore must not ignore ${forbidden}`).not.toContain(
           forbidden
         );
+      }
+    }
+  });
+
+  it('aligns spec.input.txt contracts with src/config/env.ts, feature pinning, and README scope', () => {
+    for (const eg of expectedExamples) {
+      const egDir = path.join(examplesDir, eg.id);
+      const specContent = fs.readFileSync(path.join(egDir, 'spec.input.txt'), 'utf8');
+      const envContent = fs.readFileSync(path.join(egDir, 'src/config/env.ts'), 'utf8');
+      const readmeContent = fs.readFileSync(path.join(egDir, 'README.md'), 'utf8');
+
+      // 1. Never hardcode a static non-placeholder `specs/<slug>/` path that collides with v3 pin-feature (`specs/001-.../`).
+      const hardcodedSpecs = [...specContent.matchAll(/\bspecs\/(?!<feature>)([a-z0-9_-]+)\//gi)];
+      expect(
+        hardcodedSpecs.map((m) => m[0]),
+        `${eg.id}/spec.input.txt must use specs/<feature>/ instead of hardcoded slug`
+      ).toEqual([]);
+
+      // 2. Every env var explicitly listed alongside src/config/env.ts in spec.input.txt must be exported by env.ts.
+      for (const line of specContent.split('\n')) {
+        if (!line.includes('src/config/env.ts')) continue;
+        const parenMatch = /\(([A-Z0-9_,\s]+)\)/.exec(line);
+        if (!parenMatch) continue;
+        const vars = parenMatch[1]
+          .split(',')
+          .map((v) => v.trim())
+          .filter(Boolean);
+        for (const varName of vars) {
+          expect(
+            envContent,
+            `${eg.id}/src/config/env.ts must declare ${varName} required by spec.input.txt`
+          ).toContain(varName);
+        }
+      }
+
+      // 3. Every `src/features/<slice>` or `src/app/<route>` path mandated in spec.input.txt must be covered by README `-i scope="..."`.
+      const scopeMatch = /-i\s+scope="([^"]+)"/.exec(readmeContent);
+      expect(scopeMatch, `${eg.id}/README.md must declare -i scope="..."`).not.toBeNull();
+      const declaredScopes = scopeMatch![1]
+        .split(',')
+        .map((s) => s.trim().replace(/\/+$/, ''))
+        .filter(Boolean);
+
+      for (const pathMatch of specContent.matchAll(/\b(src\/(?:features|app)\/[a-z0-9_-]+)/g)) {
+        const requiredPrefix = pathMatch[1];
+        expect(
+          declaredScopes.some(
+            (scope) => requiredPrefix.startsWith(scope) || scope.startsWith(requiredPrefix)
+          ),
+          `${eg.id}: spec path '${requiredPrefix}' must be covered by README scope '${scopeMatch![1]}'`
+        ).toBe(true);
       }
     }
   });
