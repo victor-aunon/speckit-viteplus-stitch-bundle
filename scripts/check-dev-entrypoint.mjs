@@ -273,7 +273,17 @@ export async function runCheckDevEntrypoint(
     portRaw = env.DEV_ENTRYPOINT_PORT;
   }
 
-  featureDir = resolveActiveFeatureDir(cwd, featureDir, env);
+  if (!featureDir && !runtimeFile) {
+    try {
+      featureDir = resolveActiveFeatureDir(cwd, '', env);
+    } catch (err) {
+      if (err && err.code === 'AMBIGUOUS_FEATURE_DIR') {
+        console.error(err.message);
+        return 2;
+      }
+      throw err;
+    }
+  }
   if (!runtimeFile && featureDir) {
     runtimeFile = `${featureDir}/runtime.json`;
   }

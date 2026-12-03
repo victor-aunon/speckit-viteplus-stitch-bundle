@@ -72,6 +72,7 @@ REQUIRED_SCRIPTS=(
   check-verification-verdict.sh
   emit-telemetry.sh
   mark-task-done.sh
+  pin-feature.sh
   reconcile-task-ledger.sh
   repair-loop-guard.sh
   reopen-repair.sh
@@ -104,6 +105,7 @@ REQUIRED_MODULES=(
   check-verification-verdict.mjs
   emit-telemetry.mjs
   mark-task-done.mjs
+  pin-feature.mjs
   reconcile-package-manifest.mjs
   reconcile-task-ledger.mjs
   render-design-goldens.mjs

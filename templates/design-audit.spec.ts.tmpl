@@ -99,8 +99,32 @@ function resolveScreen(rawScreen: any, defaults: any): any {
   };
 }
 
+function resolveAuditFeatureDir(): string {
+  const fromEnv = process.env.FEATURE_DIR || process.env.SPECIFY_FEATURE_DIR;
+  if (fromEnv) return fromEnv;
+  try {
+    const pinFile = path.resolve('.specify/.active-feature');
+    if (fs.existsSync(pinFile)) {
+      const parsed = JSON.parse(fs.readFileSync(pinFile, 'utf8'));
+      if (parsed && typeof parsed.feature_dir === 'string' && fs.existsSync(parsed.feature_dir)) {
+        return parsed.feature_dir;
+      }
+    }
+    if (fs.existsSync('./specs')) {
+      const dirs = fs
+        .readdirSync('./specs', { withFileTypes: true })
+        .filter((e) => e.isDirectory())
+        .map((e) => path.join('specs', e.name));
+      if (dirs.length === 1) return dirs[0];
+    }
+  } catch {
+    // fall back to ./specs
+  }
+  return './specs';
+}
+
 test.describe('Stitch Design Audit & Tokens Verification', () => {
-  const featureDir = process.env.FEATURE_DIR || './specs';
+  const featureDir = resolveAuditFeatureDir();
   const designsDir = path.join(featureDir, 'designs');
   const tokensFile = path.join(designsDir, 'tokens.css');
   const manifestFile = path.join(designsDir, 'routes-manifest.json');

@@ -56,13 +56,15 @@
 
 ---
 
-### Paso 4: Fijar `FEATURE_DIR` explícitamente al inicio del run
+### Paso 4: Fijar `FEATURE_DIR` explícitamente al inicio del run *(Completado en `refactor/mjs-gate-core`)*
 
 - **Qué resuelve:**
-  - Elimina el fallback silencioso `find specs -mindepth 1 -maxdepth 1 -type d | sort -r | head -n 1` repartido por scripts y pasos del workflow, que asume numeración secuencial monotónica y apunta a la feature equivocada en repositorios multi-feature o ramas paralelas.
-- **Enfoque propuesto:**
-  - Resolver y persistir la feature activa tras `specify` / `audit-spec` en estado local del run (y propagar `SPECIFY_FEATURE_DIR`), fallando explícitamente con un diagnóstico accionable cuando haya ambigüedad real y ningún input lo desambigüe.
-- **Tradeoff:** Exige que ejecuciones manuales de scripts en repositorios con múltiples carpetas bajo `specs/` pasen `--feature-dir` o tengan activa la sesión/feature correspondiente.
+  - Elimina el fallback silencioso `find specs -mindepth 1 -maxdepth 1 -type d | sort -r | head -n 1` repartido por scripts y pasos del workflow, que asumía numeración secuencial monotónica y apuntaba a la feature equivocada en repositorios multi-feature o ramas paralelas.
+- **Implementación realizada:**
+  - Creado `scripts/pin-feature.mjs` + wrapper `scripts/pin-feature.sh` (registrados en `install-bundle.mjs` y `check-bundle-preflight.sh`) e integrado el paso `pin_feature` tras `specify` en `workflow.yml` (con snapshot previo en `preflight` e input opcional `feature_dir`).
+  - Centralizada la precedencia determinista en `inspectActiveFeatureResolution` / `resolveActiveFeatureDir` (`gate-shared.mjs`): flag CLI `--feature-dir` → `SPECIFY_FEATURE_DIR` / `FEATURE_DIR` → `.specify/.active-feature` → `.specify/feature.json` → directorio único en `specs/` → coincidencia única con la rama Git actual (`git symbolic-ref --short HEAD`).
+  - Cuando coexisten múltiples carpetas en `specs/` sin desambiguador válido, todos los gates y `pin-feature` fallan explícitamente con `exit 2` y un diagnóstico accionable en lugar de adivinar por orden alfabético.
+- **Tradeoff:** Exige que ejecuciones manuales de scripts en repositorios con múltiples carpetas bajo `specs/` pasen `--feature-dir`, estén en la rama de la feature o hayan fijado la sesión con `pin-feature.sh --set=specs/<feature>`.
 
 ---
 

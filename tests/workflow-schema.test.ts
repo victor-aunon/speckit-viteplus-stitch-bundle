@@ -20,6 +20,7 @@ describe('Workflow YAML Schema Validation', () => {
       'bootstrap_env_early',
       'preflight',
       'specify',
+      'pin_feature',
       'audit-spec',
       'review-spec',
       'flag_scope',

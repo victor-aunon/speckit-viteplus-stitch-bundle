@@ -11,7 +11,10 @@
 import fs, { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { resolveActiveFeatureDir } from './gate-shared.mjs';
+import {
+  inspectActiveFeatureResolution,
+  formatAmbiguousFeatureError,
+} from './gate-shared.mjs';
 
 const __filename = fileURLToPath(import.meta.url);
 
@@ -139,7 +142,8 @@ export function buildRepairBrief({
   scope = '',
 } = {}) {
   const resolveCwd = (p) => (path.isAbsolute(p) ? p : path.join(cwd, p));
-  const resolvedFeature = resolveActiveFeatureDir(cwd, featureDir, env);
+  const featureRes = inspectActiveFeatureResolution(cwd, featureDir, env);
+  const resolvedFeature = featureRes.featureDir;
   const resolvedEvidenceRel =
     evidenceDir || (resolvedFeature ? `${resolvedFeature}/evidence` : '');
   const absEvidenceDir = resolvedEvidenceRel ? resolveCwd(resolvedEvidenceRel) : '';
@@ -231,6 +235,9 @@ export function buildRepairBrief({
   const out = [];
   out.push('ACTIVE REPAIR BRIEF (GENERATED DETERMINISTICALLY FROM EVIDENCE):');
   out.push(`- Active feature directory: \`${resolvedFeature || '(not found under specs/)'}\``);
+  if (featureRes.ambiguous) {
+    out.push(`- ${formatAmbiguousFeatureError(featureRes.candidates).replace(/\n/g, '\n  ')}`);
+  }
   out.push(
     `- Feature profile: ${hasUi ? 'UI feature (`has_ui=true`)' : 'Headless / non-UI feature (`has_ui=false`)'}`
   );

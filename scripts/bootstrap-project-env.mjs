@@ -12,7 +12,7 @@ import fs, { realpathSync } from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { commandExists, detectFramework } from './gate-shared.mjs';
+import { commandExists, detectFramework, resolveActiveFeatureDir } from './gate-shared.mjs';
 import {
   reconcile,
   readTemplate,
@@ -62,6 +62,8 @@ const SPECIFY_STATE_EXCLUDES = [
   ':(exclude).specify/.repair-loop/**',
   ':(exclude).specify/.gate-cache',
   ':(exclude).specify/.gate-cache/**',
+  ':(exclude).specify/.active-feature',
+  ':(exclude).specify/.pre-specify-specs.json',
   ':(exclude).specify/.circuit-breaker-state',
   ':(exclude).specify/telemetry.jsonl',
   ':(exclude).specify/workflows/runs',
@@ -286,6 +288,16 @@ export function runBootstrapProjectEnv(
           ? designsDir
           : path.join(cwd, designsDir)
         : '';
+
+      if (!resolvedDesignsDir && fs.existsSync(path.join(absRoot, 'specs'))) {
+        const activeFeat = resolveActiveFeatureDir(absRoot, '', env, { allowAmbiguous: true });
+        if (activeFeat) {
+          const activeDesigns = path.join(absRoot, activeFeat, 'designs');
+          if (fs.existsSync(activeDesigns) && fs.statSync(activeDesigns).isDirectory()) {
+            resolvedDesignsDir = activeDesigns;
+          }
+        }
+      }
 
       if (!resolvedDesignsDir && fs.existsSync(path.join(absRoot, 'specs'))) {
         try {

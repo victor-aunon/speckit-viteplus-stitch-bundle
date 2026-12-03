@@ -69,7 +69,15 @@ export function runCheckVerificationVerdict(
   const resolveCwd = (p) => (path.isAbsolute(p) ? p : path.join(cwd, p));
 
   if (!featureDir && !verdictFile) {
-    featureDir = resolveActiveFeatureDir(cwd, '', env);
+    try {
+      featureDir = resolveActiveFeatureDir(cwd, '', env);
+    } catch (err) {
+      if (err && err.code === 'AMBIGUOUS_FEATURE_DIR') {
+        console.error(err.message);
+        return 2;
+      }
+      throw err;
+    }
   }
   if (!verdictFile && featureDir) {
     verdictFile = `${featureDir}/evidence/verification.json`;
