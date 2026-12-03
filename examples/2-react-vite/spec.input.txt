@@ -13,7 +13,7 @@ A client-side Single Page Application (SPA) built with React + Vite+ to track da
 - HabitCard: Atomic card component per habit with circular completion toggle, visual streak badge, and category tag.
 - StreakRing: SVG circular progress indicator displaying weekly completion percentage.
 - EmptyStateHabits: Accessible empty state with encouraging copy and a Call to Action (CTA) to create the first habit.
-- Styling & Design Tokens: Powered by Google Stitch (specs/habits/designs/tokens.css) consuming semantic CSS variables (--color-primary, --color-surface, --radius-md, --space-4).
+- Styling & Design Tokens: Powered by Google Stitch (specs/<feature>/designs/tokens.css) consuming semantic CSS variables (--color-primary, --color-surface, --radius-md, --space-4).
 
 ## 4. Key Acceptance Criteria (Gherkin Scenarios)
 - Scenario 1 (Mark habit as completed):

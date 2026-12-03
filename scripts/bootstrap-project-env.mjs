@@ -54,6 +54,11 @@ const IGNORE_ENTRIES = [
   'dist/',
   '.specify/workflows/runs/',
   '.specify/telemetry.jsonl',
+  '.specify/.repair-loop/',
+  '.specify/.gate-cache/',
+  '.specify/.active-feature',
+  '.specify/.pre-specify-specs.json',
+  '.specify/.circuit-breaker-state',
   'tests/design/__snapshots__/',
 ];
 

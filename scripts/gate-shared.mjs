@@ -31,6 +31,7 @@ export const PROTECTED_PATTERNS = Object.freeze([
  * that a scoped feature run is legitimately allowed to touch.
  */
 export const SHARED_SCOPE_PATTERNS = Object.freeze([
+  'src/core/*',
   'src/shared/*',
   'src/common/*',
   'src/config/*',

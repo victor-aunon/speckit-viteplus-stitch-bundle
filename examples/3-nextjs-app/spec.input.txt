@@ -12,7 +12,7 @@ A public marketing pricing page built for Next.js App Router (src/app/pricing/pa
 - /pricing (Next.js App Router page at src/app/pricing/page.tsx): Responsive layout with marketing headline, billing cycle switch, and a 3-column pricing grid (collapsing to 1 column on mobile).
 - PricingCard: Atomic card component with visual highlighting for the 'Pro' tier (popular badge), feature checklist with checkmark icons.
 - BillingIntervalToggle: Accessible switch control (role='switch', aria-checked) toggling monthly and annual billing with a 'Save 20%' badge.
-- PlanCtaButton: Call-to-action button linking directly to /checkout?plan=<id>&billing=<interval>.
+- PlanCtaButton: Call-to-action button linking directly to /checkout?plan=<id>&interval=<interval>.
 
 ## 4. Key Acceptance Criteria (Gherkin Scenarios)
 - Scenario 1 (Switch to annual billing):
@@ -31,7 +31,7 @@ A public marketing pricing page built for Next.js App Router (src/app/pricing/pa
   Then all body text meets a minimum contrast ratio of 4.5:1 (WCAG 2.1 AA) and interactive controls have a minimum touch target of 44x44px.
 
 ## 5. Technical Constraints & Quality Gates
-- Next.js App Router structure under src/app/pricing/ (page.tsx, components, tests).
+- Clean Architecture vertical slice under src/features/pricing/ (domain, application, ui) with Next.js App Router delivery page at src/app/pricing/page.tsx.
 - Strict separation between Server Components (static layout) and Client Components ('use client' strictly on interactive toggle).
 - Centralized environment configuration via src/config/env.ts (NEXT_PUBLIC_STRIPE_KEY, NEXT_PUBLIC_APP_URL); no direct process.env reads in UI components.
 - Atomic Design: 1 component per file.
