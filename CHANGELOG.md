@@ -8,6 +8,21 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml` (`tests/manifest.test.ts`
 keeps `bundle.yml`, `workflow.yml`, `package.json` and `package-lock.json` aligned).
 
+## [3.0.1] - 2026-12-03
+
+### Added
+
+- **Explicit `'vite-plus/test'` runner import mandate across all agent profiles.**
+  `vite-plus` bundles the test runner directly under `vite-plus/test` (`describe`,
+  `it`, `test`, `expect`, `vi`), so standalone `vitest` is omitted from
+  `devDependencies` by default (`overrides.vitest` remains pinned so transitive
+  dependencies never pull a second Vitest copy). All five `templates/AGENTS*.md.tmpl`
+  profiles, the UI starter specs in `examples/*/spec.input.txt`, and
+  `docs/architecture-and-profiles.md` now instruct agents to import from
+  `'vite-plus/test'` instead of defaulting to `'vitest'` out of training-data muscle
+  memory (avoiding `TS2307` under strict `node_modules` isolation such as `pnpm`).
+- **Repository header banner (`assets/banner.svg`)** in `README.md`.
+
 ## [3.0.0] - 2026-12-03
 
 ### Changed
