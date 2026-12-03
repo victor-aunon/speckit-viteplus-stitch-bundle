@@ -4,6 +4,11 @@ dist/
 .specify/
 .DS_Store
 
+# Local agent planning artifacts
+docs/superpowers/
+superpowers/
+.superpowers/
+
 # Example subfolder workflow execution artifacts
 examples/*/.git/
 examples/*/.specify/
