@@ -53,18 +53,52 @@ Exit Codes:
   2                         Missing tools or invalid manifest JSON
 `;
 
-function computeCommonGhostScopeRoot(scopeDir) {
-  if (!scopeDir.includes(',')) return scopeDir;
-  const entries = scopeDir.split(',').map((s) => s.trim());
-  let root = entries[0] || '';
-  while (root) {
-    if (entries.every((entry) => entry.startsWith(root))) {
-      return root;
-    }
-    root = path.posix.dirname(root.replace(/\\/g, '/'));
-    if (root === '.' || root === '/') return 'src';
+const DEFAULT_SCAN_ROOTS = ['src', 'app', 'pages'];
+const DEFAULT_CONSUMER_ROOTS = ['src', 'app', 'pages', 'components', 'hooks', 'lib'];
+const FRAMEWORK_ENTRY_BASENAMES = [
+  'main',
+  'index',
+  'App',
+  'routes',
+  'router',
+  'page',
+  'layout',
+  'loading',
+  'error',
+  'not-found',
+  'template',
+  'default',
+  '_app',
+  '_document',
+];
+const WALK_SKIP_DIRS = [
+  'node_modules',
+  'dist',
+  'build',
+  '.git',
+  '.next',
+  '.output',
+  '.specify',
+];
+
+function resolveScanScopes(cwd, scopeDir) {
+  const toScope = (rel) => ({
+    rel,
+    abs: path.isAbsolute(rel) ? rel : path.join(cwd, rel),
+  });
+
+  if (scopeDir) {
+    const entries = scopeDir
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean);
+    const scopes = entries.map(toScope);
+    const validScopes = scopes.filter((s) => fs.existsSync(s.abs));
+    return validScopes.length > 0 ? validScopes : scopes;
   }
-  return 'src';
+
+  const existingDefaults = DEFAULT_SCAN_ROOTS.map(toScope).filter((s) => fs.existsSync(s.abs));
+  return existingDefaults.length > 0 ? existingDefaults : [toScope('src')];
 }
 
 export function runCheckContracts(
@@ -276,13 +310,8 @@ export function runCheckContracts(
     return 2;
   }
 
-  const scanScopeRel =
-    scopeDir && fs.existsSync(path.isAbsolute(scopeDir) ? scopeDir : path.join(cwd, scopeDir))
-      ? scopeDir
-      : 'src';
-  const scanScopeAbs = path.isAbsolute(scanScopeRel)
-    ? scanScopeRel
-    : path.join(cwd, scanScopeRel);
+  const scanScopes = resolveScanScopes(cwd, scopeDir);
+  const scanScopeLabel = scanScopes.map((s) => s.rel).join(',');
 
   let violations = 0;
   const reportError = (msg) => {
@@ -347,15 +376,7 @@ export function runCheckContracts(
             const full = path.join(dir, entry.name);
             if (entry.isDirectory()) {
               if (
-                ![
-                  'node_modules',
-                  'dist',
-                  'build',
-                  '.git',
-                  '__tests__',
-                  'tests',
-                  'designs',
-                ].includes(entry.name)
+                ![...WALK_SKIP_DIRS, '__tests__', 'tests', 'designs'].includes(entry.name)
               ) {
                 walk(full);
               }
@@ -368,10 +389,10 @@ export function runCheckContracts(
         return files;
       };
 
-      const sourceText = collectSources(scanScopeAbs).join('\n');
+      const sourceText = scanScopes.flatMap((s) => collectSources(s.abs)).join('\n');
       if (sourceText.trim().length === 0) {
         reportError(
-          `UI contracts are required, but no renderable source files were found in '${scanScopeRel}'. A manifest without components proves nothing.`
+          `UI contracts are required, but no renderable source files were found in '${scanScopeLabel}'. A manifest without components proves nothing.`
         );
       } else {
         const selectorExists = (selector) => {
@@ -402,30 +423,31 @@ export function runCheckContracts(
           if (!screen.selector || typeof screen.selector !== 'string') return;
           if (!selectorExists(screen.selector)) {
             reportError(
-              `Ghost selector: screen '${screen.id || '?'}' declares '${screen.selector}', but it does not exist in '${scanScopeRel}'.`
+              `Ghost selector: screen '${screen.id || '?'}' declares '${screen.selector}', but it does not exist in '${scanScopeLabel}'.`
             );
           }
         });
 
         if (violations === 0) {
-          log(`✓ All declared selectors exist in '${scanScopeRel}'.`);
+          log(`✓ All declared selectors exist in '${scanScopeLabel}'.`);
         }
       }
     }
   }
 
-  const srcRootAbs = path.join(cwd, 'src');
+  const hasExistingScanScope = scanScopes.some((s) => fs.existsSync(s.abs));
 
   // 2. Orphan UI component scan
-  if (checkOrphans && fs.existsSync(srcRootAbs)) {
-    log('Scanning src/ for orphan UI components...');
+  if (checkOrphans && hasExistingScanScope) {
+    log(`Scanning '${scanScopeLabel}' for orphan UI components...`);
     const componentFiles = [];
+    const seenComponents = new Set();
     const collectTsx = (dir) => {
       if (!fs.existsSync(dir)) return;
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (!['node_modules', 'dist', 'build', '.git', '__tests__', 'tests'].includes(entry.name)) {
+          if (![...WALK_SKIP_DIRS, '__tests__', 'tests'].includes(entry.name)) {
             collectTsx(fullPath);
           }
         } else if (
@@ -434,10 +456,12 @@ export function runCheckContracts(
         ) {
           const base = path.basename(entry.name, path.extname(entry.name));
           if (
-            !['main', 'index', 'App', 'routes', 'router'].includes(base) &&
+            !FRAMEWORK_ENTRY_BASENAMES.includes(base) &&
             !entry.name.includes('.test.') &&
-            !entry.name.includes('.spec.')
+            !entry.name.includes('.spec.') &&
+            !seenComponents.has(fullPath)
           ) {
+            seenComponents.add(fullPath);
             componentFiles.push({
               fullPath,
               baseName: base,
@@ -447,25 +471,38 @@ export function runCheckContracts(
         }
       }
     };
-    collectTsx(scanScopeAbs);
+    for (const scope of scanScopes) collectTsx(scope.abs);
 
-    const allSrcContent = [];
+    const allConsumerContent = [];
+    const seenConsumers = new Set();
     const collectContent = (dir) => {
+      if (!fs.existsSync(dir)) return;
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (!['node_modules', 'dist', 'build', '.git'].includes(entry.name)) {
+          if (!WALK_SKIP_DIRS.includes(entry.name)) {
             collectContent(fullPath);
           }
-        } else if (entry.isFile() && /\.(tsx?|jsx?|mjs|cjs)$/.test(entry.name)) {
-          allSrcContent.push({ path: fullPath, content: fs.readFileSync(fullPath, 'utf8') });
+        } else if (
+          entry.isFile() &&
+          /\.(tsx?|jsx?|mjs|cjs)$/.test(entry.name) &&
+          !seenConsumers.has(fullPath)
+        ) {
+          seenConsumers.add(fullPath);
+          allConsumerContent.push({ path: fullPath, content: fs.readFileSync(fullPath, 'utf8') });
         }
       }
     };
-    collectContent(srcRootAbs);
+    const consumerRoots = Array.from(
+      new Set([
+        ...DEFAULT_CONSUMER_ROOTS.map((r) => path.join(cwd, r)),
+        ...scanScopes.map((s) => s.abs),
+      ])
+    );
+    for (const root of consumerRoots) collectContent(root);
 
     for (const comp of componentFiles) {
-      const imported = allSrcContent.some(
+      const imported = allConsumerContent.some(
         (file) => file.path !== comp.fullPath && file.content.includes(comp.baseName)
       );
       if (!imported) {
@@ -477,22 +514,28 @@ export function runCheckContracts(
   }
 
   // 3. Atomic Design scan (max 1 component per file)
-  if (checkAtomic && fs.existsSync(srcRootAbs)) {
-    log('Scanning src/ for Atomic Design (multi-component per file) violations...');
+  if (checkAtomic && hasExistingScanScope) {
+    log(`Scanning '${scanScopeLabel}' for Atomic Design (multi-component per file) violations...`);
     const allComponentFiles = [];
+    const seenAtomicFiles = new Set();
     const collectTsxFiles = (dir) => {
       if (!fs.existsSync(dir)) return;
       for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
         const fullPath = path.join(dir, entry.name);
         if (entry.isDirectory()) {
-          if (!['node_modules', 'dist', 'build', '.git', '__tests__', 'tests'].includes(entry.name)) {
+          if (![...WALK_SKIP_DIRS, '__tests__', 'tests'].includes(entry.name)) {
             collectTsxFiles(fullPath);
           }
         } else if (
           entry.isFile() &&
           (entry.name.endsWith('.tsx') || entry.name.endsWith('.jsx'))
         ) {
-          if (!entry.name.includes('.test.') && !entry.name.includes('.spec.')) {
+          if (
+            !entry.name.includes('.test.') &&
+            !entry.name.includes('.spec.') &&
+            !seenAtomicFiles.has(fullPath)
+          ) {
+            seenAtomicFiles.add(fullPath);
             allComponentFiles.push({
               fullPath,
               relativePath: path.relative(cwd, fullPath).replace(/\\/g, '/'),
@@ -501,7 +544,7 @@ export function runCheckContracts(
         }
       }
     };
-    collectTsxFiles(scanScopeAbs);
+    for (const scope of scanScopes) collectTsxFiles(scope.abs);
 
     const componentDeclRegex =
       /(?:export\s+(?:default\s+)?)?(?:function\s+([A-Z][A-Za-z0-9_]*)\s*\(|(?:const|let|var)\s+([A-Z][A-Za-z0-9_]*)\s*(?::\s*[^=]+)?\s*=\s*(?:\([^)]*\)|[A-Za-z0-9_]+)\s*=>)/g;
@@ -548,14 +591,18 @@ export function runCheckContracts(
     const ghostArgs = [];
     if (dryRun) ghostArgs.push('--dry-run');
     if (scopeDir) {
-      const ghostRoot = computeCommonGhostScopeRoot(scopeDir);
-      ghostArgs.push(`--src-dir=${ghostRoot}`);
-      if (scopeDir.includes(',')) {
+      const scopeEntries = scopeDir
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const ghostSrcDir = scopeEntries.join(',');
+      ghostArgs.push(`--src-dir=${ghostSrcDir}`);
+      if (scopeEntries.length > 1) {
         log(
-          `ℹ️  Scoped ghost-classes check active: scanning '${ghostRoot}' (hybrid scope: '${scopeDir}')`
+          `ℹ️  Scoped ghost-classes check active: scanning '${ghostSrcDir}' (hybrid scope)`
         );
       } else {
-        log(`ℹ️  Scoped ghost-classes check active: scanning '${scopeDir}' only`);
+        log(`ℹ️  Scoped ghost-classes check active: scanning '${ghostSrcDir}' only`);
       }
     }
     let ghostStatus = 0;

@@ -273,4 +273,98 @@ describe('check-contracts.sh', () => {
     expect(evidence.status).toBe('passed');
     expect(evidence.screens_count).toBe(1);
   });
+
+  it('passes hybrid --scope with root app/ route consuming src/features/<slice>/ui component while ignoring out-of-scope legacy files', () => {
+    fs.mkdirSync(path.join(tempDir, 'src/features/pricing/ui'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'src/features/legacy'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'app/pricing'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'components'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(tempDir, 'src/features/pricing/ui/PricingTable.tsx'),
+      'export function PricingTable() { return <section>Plans</section>; }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(tempDir, 'app/pricing/page.tsx'),
+      "import { PricingTable } from '../../src/features/pricing/ui/PricingTable';\nexport default function PricingPage() { return <main data-testid=\"pricing-page\"><PricingTable /></main>; }\n",
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(tempDir, 'components/LegacyMultiComp.tsx'),
+      'export function LegacyA() { return <div />; }\nexport function LegacyB() { return <span />; }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(tempDir, 'src/features/legacy/LegacyOrphan.tsx'),
+      'export function LegacyOrphan() { return <div>Orphan</div>; }\n',
+      'utf8',
+    );
+
+    const manifestPath = path.join(tempDir, 'routes-manifest.json');
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        screens: [
+          {
+            id: 'pricing',
+            route: '/pricing',
+            selector: '[data-testid="pricing-page"]',
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const output = runBash(
+      scriptPath,
+      [
+        `--manifest=${manifestPath}`,
+        '--require-ui',
+        '--check-orphans',
+        '--check-atomic',
+        '--scope=src/features/pricing,app/pricing',
+      ],
+      { cwd: tempDir },
+    );
+    expect(output).toContain('CONTRACT GATE PASSED');
+  });
+
+  it('recognizes root app/page.tsx as a valid consumer in unscoped --check-orphans runs', () => {
+    fs.mkdirSync(path.join(tempDir, 'src/features/newsletter/ui'), { recursive: true });
+    fs.mkdirSync(path.join(tempDir, 'app'), { recursive: true });
+
+    fs.writeFileSync(
+      path.join(tempDir, 'src/features/newsletter/ui/SignupBox.tsx'),
+      'export function SignupBox() { return <form>Subscribe</form>; }\n',
+      'utf8',
+    );
+    fs.writeFileSync(
+      path.join(tempDir, 'app/page.tsx'),
+      "import { SignupBox } from '../src/features/newsletter/ui/SignupBox';\nexport default function HomePage() { return <main><SignupBox /></main>; }\n",
+      'utf8',
+    );
+
+    const manifestPath = path.join(tempDir, 'routes-manifest.json');
+    fs.writeFileSync(
+      manifestPath,
+      JSON.stringify({
+        screens: [
+          {
+            id: 'home',
+            route: '/',
+            selector: 'main',
+          },
+        ],
+      }),
+      'utf8',
+    );
+
+    const output = runBash(
+      scriptPath,
+      [`--manifest=${manifestPath}`, '--check-orphans'],
+      { cwd: tempDir },
+    );
+    expect(output).toContain('CONTRACT GATE PASSED');
+  });
 });
