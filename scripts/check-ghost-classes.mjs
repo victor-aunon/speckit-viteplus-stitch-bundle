@@ -12,7 +12,7 @@ const __filename = fileURLToPath(import.meta.url);
 const HELP_TEXT = `Usage: check-ghost-classes.sh [OPTIONS]
 
 Options:
-  --src-dir=<path>        Path to component source directory (default: src)
+  --src-dir=<path>        Path(s) to component source directory, comma-separated (default: src, app, pages)
   --css-dir=<path>        Stylesheet root(s), repeatable or comma-separated (default: whole project)
   --style-engine=<engine> Override style engine (auto, tailwind, css-modules, unocss, panda, vanilla-extract, styled-components, emotion, css)
   --dry-run               Report violations without exiting with non-zero code
@@ -61,7 +61,7 @@ const ALLOWED_TOKENS = new Set([
   'loading',
 ]);
 
-function verifyTailwindWiring(cwd, absSrcDir) {
+function verifyTailwindWiring(cwd, absSrcDirs) {
   const issues = [];
   const viteConfigs = [
     'vite.config.ts',
@@ -78,8 +78,13 @@ function verifyTailwindWiring(cwd, absSrcDir) {
     '.postcssrc.json',
     '.postcssrc.js',
   ].map((f) => path.join(cwd, f));
+  const nuxtConfigs = ['nuxt.config.ts', 'nuxt.config.js', 'nuxt.config.mjs'].map((f) =>
+    path.join(cwd, f)
+  );
 
   let bundlerWired = false;
+  let appImportsCss = false;
+
   for (const vc of viteConfigs) {
     if (fs.existsSync(vc)) {
       const content = fs.readFileSync(vc, 'utf8');
@@ -100,13 +105,24 @@ function verifyTailwindWiring(cwd, absSrcDir) {
       }
     }
   }
+  for (const nc of nuxtConfigs) {
+    if (fs.existsSync(nc)) {
+      const content = fs.readFileSync(nc, 'utf8');
+      if (/@nuxtjs\/tailwindcss|@tailwindcss\/vite/i.test(content)) {
+        bundlerWired = true;
+      }
+      if (/css\s*:/i.test(content) && /\.css['"]/.test(content)) {
+        appImportsCss = true;
+      }
+    }
+  }
 
   const findTailwindCss = (dir) => {
     if (!fs.existsSync(dir)) return null;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (!['node_modules', '.git', 'dist'].includes(entry.name)) {
+        if (!CSS_SKIP_DIRS.includes(entry.name)) {
           const found = findTailwindCss(fullPath);
           if (found) return found;
         }
@@ -120,35 +136,95 @@ function verifyTailwindWiring(cwd, absSrcDir) {
     return null;
   };
 
-  const cssFileWithTailwind = findTailwindCss(absSrcDir) || findTailwindCss(cwd);
+  const cssSearchRoots = Array.from(
+    new Set([...absSrcDirs, path.join(cwd, 'app'), path.join(cwd, 'src'), cwd])
+  );
+  let cssFileWithTailwind = null;
+  for (const root of cssSearchRoots) {
+    cssFileWithTailwind = findTailwindCss(root);
+    if (cssFileWithTailwind) break;
+  }
 
-  let appImportsCss = false;
-  const entryCandidates = [
-    path.join(absSrcDir, 'main.tsx'),
-    path.join(absSrcDir, 'main.jsx'),
-    path.join(absSrcDir, 'index.tsx'),
-    path.join(absSrcDir, 'index.jsx'),
-    path.join(absSrcDir, 'App.tsx'),
-    path.join(absSrcDir, 'App.jsx'),
-    path.join(cwd, 'index.html'),
-  ];
+  const entryCandidatesSet = new Set();
+  for (const dir of absSrcDirs) {
+    for (const f of [
+      'main.tsx',
+      'main.jsx',
+      'main.ts',
+      'main.js',
+      'index.tsx',
+      'index.jsx',
+      'index.ts',
+      'index.js',
+      'App.tsx',
+      'App.jsx',
+    ]) {
+      entryCandidatesSet.add(path.join(dir, f));
+    }
+  }
+  for (const rel of [
+    'index.html',
+    'src/main.tsx',
+    'src/main.jsx',
+    'src/main.ts',
+    'src/main.js',
+    'src/index.tsx',
+    'src/index.jsx',
+    'src/index.ts',
+    'src/index.js',
+    'src/App.tsx',
+    'src/App.jsx',
+    'app/layout.tsx',
+    'app/layout.jsx',
+    'app/layout.ts',
+    'app/layout.js',
+    'src/app/layout.tsx',
+    'src/app/layout.jsx',
+    'src/app/layout.ts',
+    'src/app/layout.js',
+    'pages/_app.tsx',
+    'pages/_app.jsx',
+    'pages/_app.ts',
+    'pages/_app.js',
+    'src/pages/_app.tsx',
+    'src/pages/_app.jsx',
+    'src/pages/_app.ts',
+    'src/pages/_app.js',
+    'src/routes/+layout.svelte',
+  ]) {
+    entryCandidatesSet.add(path.join(cwd, rel));
+  }
 
-  for (const entry of entryCandidates) {
-    if (fs.existsSync(entry)) {
-      const content = fs.readFileSync(entry, 'utf8');
-      if (cssFileWithTailwind) {
-        const cssBase = path.basename(cssFileWithTailwind);
-        if (
-          content.includes(cssBase) ||
+  const astroLayoutsDir = path.join(cwd, 'src/layouts');
+  if (fs.existsSync(astroLayoutsDir) && fs.statSync(astroLayoutsDir).isDirectory()) {
+    for (const entry of fs.readdirSync(astroLayoutsDir, { withFileTypes: true })) {
+      if (entry.isFile() && (entry.name.endsWith('.astro') || entry.name.endsWith('.tsx'))) {
+        entryCandidatesSet.add(path.join(astroLayoutsDir, entry.name));
+      }
+    }
+  }
+
+  if (!appImportsCss) {
+    for (const entry of entryCandidatesSet) {
+      if (fs.existsSync(entry)) {
+        const content = fs.readFileSync(entry, 'utf8');
+        if (cssFileWithTailwind) {
+          const cssBase = path.basename(cssFileWithTailwind);
+          if (
+            content.includes(cssBase) ||
+            /\.css['"]/.test(content) ||
+            /<link[^>]+rel=["']stylesheet["']/i.test(content)
+          ) {
+            appImportsCss = true;
+            break;
+          }
+        } else if (
           /\.css['"]/.test(content) ||
           /<link[^>]+rel=["']stylesheet["']/i.test(content)
         ) {
           appImportsCss = true;
           break;
         }
-      } else if (/\.css['"]/.test(content) || /<link[^>]+rel=["']stylesheet["']/i.test(content)) {
-        appImportsCss = true;
-        break;
       }
     }
   }
@@ -165,7 +241,7 @@ function verifyTailwindWiring(cwd, absSrcDir) {
   }
   if (!appImportsCss) {
     issues.push(
-      'Application entrypoint (e.g. src/main.tsx, src/App.tsx, or index.html) does not import any CSS stylesheet.'
+      'Application entrypoint (e.g. src/main.tsx, app/layout.tsx, src/app/layout.tsx, or index.html) does not import any CSS stylesheet.'
     );
   }
 
@@ -180,7 +256,7 @@ export function runCheckGhostClasses(
     errLog = (line) => console.error(line),
   } = {}
 ) {
-  let srcDir = 'src';
+  let srcDirRaw = '';
   let dryRun = false;
   let force = false;
   let styleEngine = 'auto';
@@ -192,7 +268,7 @@ export function runCheckGhostClasses(
       return 0;
     }
     if (arg.startsWith('--src-dir=')) {
-      srcDir = arg.slice('--src-dir='.length);
+      srcDirRaw = arg.slice('--src-dir='.length);
     } else if (arg.startsWith('--css-dir=')) {
       const entries = arg
         .slice('--css-dir='.length)
@@ -210,14 +286,28 @@ export function runCheckGhostClasses(
   }
 
   const resolveCwd = (p) => (path.isAbsolute(p) ? p : path.join(cwd, p));
-  const absSrcDir = resolveCwd(srcDir);
+  const defaultRoots = ['src', 'app', 'pages'].filter((dir) => {
+    const abs = path.join(cwd, dir);
+    return fs.existsSync(abs) && fs.statSync(abs).isDirectory();
+  });
+  const srcDirs = srcDirRaw
+    ? srcDirRaw
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean)
+    : defaultRoots.length > 0
+      ? defaultRoots
+      : ['src'];
+  const absSrcDirs = srcDirs
+    .map(resolveCwd)
+    .filter((d) => fs.existsSync(d) && fs.statSync(d).isDirectory());
 
   log('======================================================================');
   log('[GHOST CLASSES GATE] Checking for Undeclared CSS Classes');
   log('======================================================================');
 
-  if (!fs.existsSync(absSrcDir) || !fs.statSync(absSrcDir).isDirectory()) {
-    log(`ℹ️  Source directory '${srcDir}' not found; skipping ghost classes check.`);
+  if (absSrcDirs.length === 0) {
+    log(`ℹ️  Source directory '${srcDirRaw || 'src'}' not found; skipping ghost classes check.`);
     return 0;
   }
 
@@ -229,7 +319,7 @@ export function runCheckGhostClasses(
       // Explicitly requested static CSS verification
     } else if (engine !== 'auto') {
       if (engine === 'tailwind' || engine === 'tailwindcss') {
-        const wiring = verifyTailwindWiring(cwd, absSrcDir);
+        const wiring = verifyTailwindWiring(cwd, absSrcDirs);
         if (!wiring.isWired) {
           errLog(
             '❌ [STYLE WIRING VIOLATION]: Tailwind CSS explicitly configured, but the styling pipeline is disconnected:'
@@ -336,7 +426,7 @@ export function runCheckGhostClasses(
         for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
           const fullPath = path.join(dir, entry.name);
           if (entry.isDirectory()) {
-            if (!['node_modules', '.git', 'dist'].includes(entry.name)) {
+            if (!CSS_SKIP_DIRS.includes(entry.name)) {
               if (walkMatch(fullPath, filePred)) return true;
             }
           } else if (entry.isFile() && filePred(entry.name, fullPath)) {
@@ -373,7 +463,7 @@ export function runCheckGhostClasses(
       }
 
       if (detectedEngine === 'Tailwind CSS') {
-        const wiring = verifyTailwindWiring(cwd, absSrcDir);
+        const wiring = verifyTailwindWiring(cwd, absSrcDirs);
         if (!wiring.isWired) {
           errLog(
             `❌ [STYLE WIRING VIOLATION]: Tailwind CSS detected in project (${detectReason}), but the styling pipeline is disconnected:`
@@ -429,14 +519,14 @@ export function runCheckGhostClasses(
 
   for (const dir of effectiveCssDirs) collectCssClasses(dir);
 
-  // 2. Scan JSX/TSX files in srcDir for className occurrences
+  // 2. Scan JSX/TSX files in srcDirs for className occurrences
   let violations = 0;
   const scanJsxClasses = (dir) => {
     if (!fs.existsSync(dir)) return;
     for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
       const fullPath = path.join(dir, entry.name);
       if (entry.isDirectory()) {
-        if (entry.name !== 'node_modules' && entry.name !== '.git' && entry.name !== 'dist') {
+        if (!CSS_SKIP_DIRS.includes(entry.name)) {
           scanJsxClasses(fullPath);
         }
       } else if (entry.isFile() && (entry.name.endsWith('.tsx') || entry.name.endsWith('.jsx'))) {
@@ -474,7 +564,7 @@ export function runCheckGhostClasses(
     }
   };
 
-  scanJsxClasses(absSrcDir);
+  for (const dir of absSrcDirs) scanJsxClasses(dir);
 
   log(`✓ Total CSS classes declared in styles: ${definedClasses.size}`);
 

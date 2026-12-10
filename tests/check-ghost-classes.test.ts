@@ -343,4 +343,122 @@ describe('check-ghost-classes.sh', () => {
       removeDir(tempDir);
     }
   });
+
+  it('passes Tailwind wiring check for Next.js root app/layout.tsx with @tailwindcss/postcss and comma-separated --src-dir', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-test-nextjs-root-app-'));
+    try {
+      fs.mkdirSync(path.join(tempDir, 'app'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'src/features/contact/ui'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(tempDir, 'package.json'),
+        JSON.stringify({
+          dependencies: { tailwindcss: '^4.0.0' },
+          devDependencies: { '@tailwindcss/postcss': '^4.2.2' },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'postcss.config.js'),
+        "module.exports = { plugins: { '@tailwindcss/postcss': {} } };\n",
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'app/globals.css'),
+        "@import 'tailwindcss';\n",
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'app/layout.tsx'),
+        "import './globals.css';\nexport default function RootLayout({ children }: { children: React.ReactNode }) { return <html><body>{children}</body></html>; }\n",
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'src/features/contact/ui/Card.tsx'),
+        'export const Card = () => <div className="flex gap-4">Contact</div>;\n',
+      );
+
+      const result = runBash(scriptPath, ['--src-dir=src/features/contact,app'], { cwd: tempDir });
+      expect(result).toContain('Tailwind CSS active and properly wired');
+      expect(result).toContain('GHOST CLASSES GATE PASSED');
+    } finally {
+      removeDir(tempDir);
+    }
+  });
+
+  it('passes Tailwind wiring check for Next.js src/app/layout.tsx with @tailwindcss/postcss', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-test-nextjs-src-app-'));
+    try {
+      fs.mkdirSync(path.join(tempDir, 'src/app'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'src/features/contact/ui'), { recursive: true });
+
+      fs.writeFileSync(
+        path.join(tempDir, 'package.json'),
+        JSON.stringify({
+          dependencies: { tailwindcss: '^4.0.0' },
+          devDependencies: { '@tailwindcss/postcss': '^4.2.2' },
+        }),
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'postcss.config.js'),
+        "module.exports = { plugins: { '@tailwindcss/postcss': {} } };\n",
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'src/app/globals.css'),
+        "@import 'tailwindcss';\n",
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'src/app/layout.tsx'),
+        "import './globals.css';\nexport default function RootLayout({ children }: { children: React.ReactNode }) { return <html><body>{children}</body></html>; }\n",
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'src/features/contact/ui/Card.tsx'),
+        'export const Card = () => <div className="flex gap-4">Contact</div>;\n',
+      );
+
+      const result = runBash(scriptPath, ['--src-dir=src/features/contact,src/app'], { cwd: tempDir });
+      expect(result).toContain('Tailwind CSS active and properly wired');
+      expect(result).toContain('GHOST CLASSES GATE PASSED');
+    } finally {
+      removeDir(tempDir);
+    }
+  });
+
+  it('scans comma-separated --src-dir paths for static CSS ghost classes while ignoring out-of-scope dirs', () => {
+    const tempDir = fs.mkdtempSync(path.join(os.tmpdir(), 'ghost-test-multi-src-'));
+    try {
+      fs.mkdirSync(path.join(tempDir, 'src/features/a'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'app/a'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'app/legacy'), { recursive: true });
+      fs.mkdirSync(path.join(tempDir, 'styles'), { recursive: true });
+
+      fs.writeFileSync(path.join(tempDir, 'styles/main.css'), '.ok { color: red; }\n');
+      fs.writeFileSync(
+        path.join(tempDir, 'src/features/a/A.tsx'),
+        'export const A = () => <div className="ok">A</div>;\n',
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'app/a/page.tsx'),
+        'export default function Page() { return <main className="ok ghost-in-app">App</main>; }\n',
+      );
+      fs.writeFileSync(
+        path.join(tempDir, 'app/legacy/page.tsx'),
+        'export default function Legacy() { return <main className="legacy-ghost">Legacy</main>; }\n',
+      );
+
+      // With both src/features/a and app/a in scope, ghost-in-app must fail
+      let caught = false;
+      try {
+        runBash(scriptPath, ['--src-dir=src/features/a,app/a'], { cwd: tempDir, stdio: 'pipe' });
+      } catch (err: any) {
+        caught = true;
+        const out = `${err.stdout ?? ''}${err.stderr ?? ''}`;
+        expect(out).toContain('GHOST CLASS DETECTED');
+        expect(out).toContain('ghost-in-app');
+      }
+      expect(caught).toBe(true);
+
+      // With only src/features/a in scope, out-of-scope legacy-ghost and ghost-in-app are ignored
+      const passOut = runBash(scriptPath, ['--src-dir=src/features/a'], { cwd: tempDir });
+      expect(passOut).toContain('GHOST CLASSES GATE PASSED');
+    } finally {
+      removeDir(tempDir);
+    }
+  });
 });
