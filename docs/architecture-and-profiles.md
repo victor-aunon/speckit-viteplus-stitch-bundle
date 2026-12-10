@@ -107,9 +107,13 @@ Vite+ acts as the unified **lint/format/typecheck/test toolchain** (`vite.config
 3. **Framework-aware Playwright & Bundle Gates**:
    - `playwright.design.config.ts` auto-detects framework ports (Next/Nuxt `3000`, Astro `4321`, Vite `5173`, overridable via `PLAYWRIGHT_PORT` / `PORT`).
    - `check-bundle-budget.sh` inspects `.next/static`, `.output/public`, `.svelte-kit/output/client`, `build`, `out`, or `dist`.
-4. **Hybrid Clean Architecture Scope**: Full-stack slices combine domain/application/ui modules under `src/features/<slice>` with thin framework route entrypoints under `src/app/<route>`. Pass a comma-separated scope:
+4. **Hybrid Clean Architecture Scope**: Full-stack slices combine domain/application/ui modules under `src/features/<slice>` with thin framework route entrypoints under `src/app/<route>` or root `app/<route>`. Pass a comma-separated scope:
    ```bash
+   # Next.js with src/app/
    -i scope="src/features/pricing,src/app/pricing"
+
+   # Next.js with root app/
+   -i scope="src/features/pricing,app/pricing"
    ```
 
 ---
@@ -120,8 +124,8 @@ Every gate supports two execution modes:
 
 | Mode | Behavior |
 |---|---|
-| **Unscoped** (`scope=""`) | Audits all of `src/`. Recommended for greenfield repositories and full-repo certification. |
-| **Scoped** (`--scope=src/features/<slice>[,src/app/<route>]`) | Constrains blast-radius checks, direct-env scans, ghost-class JSX scans, orphan/atomic checks, and single-slice test filtering to the declared paths so legacy brownfield debt outside the slice never blocks delivery. |
+| **Unscoped** (`scope=""`) | Audits `src/` (and root `app/` / `pages/` when present). Recommended for greenfield repositories and full-repo certification. |
+| **Scoped** (`--scope=src/features/<slice>[,src/app/<route>\|app/<route>]`) | Constrains blast-radius checks, direct-env scans, ghost-class JSX scans, orphan/atomic checks, and single-slice test filtering to the declared paths so legacy brownfield debt outside the slice never blocks delivery. |
 
 ### Shared Scope Paths (`SHARED_SCOPE_PATTERNS`)
 

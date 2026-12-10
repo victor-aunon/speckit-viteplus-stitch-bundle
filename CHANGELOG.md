@@ -8,6 +8,17 @@ project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 The installer resolves `bundle.version` from `bundle.yml` (`tests/manifest.test.ts`
 keeps `bundle.yml`, `workflow.yml`, `package.json` and `package-lock.json` aligned).
 
+## [3.0.2] - 2026-12-10
+
+### Fixed
+
+- **Full-stack Tailwind CSS entrypoint wiring & comma-separated `--src-dir` (`scripts/check-ghost-classes.mjs`).**
+  `verifyTailwindWiring` now recognizes Next.js App Router (`app/layout.*`, `src/app/layout.*`), Pages Router (`pages/_app.*`, `src/pages/_app.*`), SvelteKit (`src/routes/+layout.svelte`), Astro (`src/layouts/*.{astro,tsx}`), and Nuxt (`nuxt.config.*`) entrypoints in addition to Vite SPA entries, eliminating false `STYLE WIRING VIOLATION` errors on Next.js + Tailwind v4 projects. `--src-dir` also parses comma-separated hybrid scopes (e.g. `--src-dir=src/features/pricing,app/pricing`) and defaults to existing `src/` / `app/` / `pages/` roots when omitted.
+- **Comma-separated hybrid `--scope` & root `app/` consumer scanning (`scripts/check-contracts.mjs`).**
+  Resolves multi-path `--scope` arrays across selector checks, orphan UI component scans (excluding Next.js route/shell entrypoints like `page`, `layout`, `loading`, `error`, `not-found`, `template`, `default`, `_app`, `_document`), Atomic Design scans, and `check-ghost-classes` delegation. Orphan consumer detection now scans `src/`, `app/`, `pages/`, `components/`, `hooks/`, and `lib/` so components under `src/features/<slice>/ui/` imported by root `app/<route>/page.tsx` are never falsely flagged as orphans.
+- **Root `app/` & `pages/` parity in blast-radius and anti-tampering guards (`scripts/check-blast-radius.mjs`, `scripts/check-quality-gate.mjs`).**
+  Scoped blast-radius enforcement now guards out-of-scope edits under root `app/` and `pages/` alongside `src/`, and `inspectAntiTampering` scans `src/`, `app/`, and `pages/` for newly added `@ts-ignore`, `@ts-nocheck`, `eslint-disable`, and `oxlint-disable` suppressions (and rejects broad `app/` exclusions in ignore files).
+
 ## [3.0.1] - 2026-12-03
 
 ### Added

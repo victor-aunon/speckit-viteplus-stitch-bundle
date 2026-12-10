@@ -15,7 +15,7 @@ Run inside any repository initialized with Spec Kit (`specify init`):
 ```bash
 # 1. Install the workflow bundle (pin --profile when starting from an empty repo)
 curl -fsSL https://raw.githubusercontent.com/victor-aunon/speckit-viteplus-stitch-bundle/main/scripts/install.sh \
-  | bash -s -- --release=v3.0.1 --profile=react
+  | bash -s -- --release=v3.0.2 --profile=react
 
 # 2. Launch the workflow
 specify workflow run viteplus-stitch \
@@ -55,11 +55,11 @@ Run from the root of your target project:
 ```bash
 # Option A: Install a tagged release (Recommended)
 curl -fsSL https://raw.githubusercontent.com/victor-aunon/speckit-viteplus-stitch-bundle/main/scripts/install.sh \
-  | bash -s -- --release=v3.0.1 --profile=react
+  | bash -s -- --release=v3.0.2 --profile=react
 
 # Option B: Install from a downloaded release .zip
 curl -fsSL https://raw.githubusercontent.com/victor-aunon/speckit-viteplus-stitch-bundle/main/scripts/install.sh \
-  | bash -s -- --zip=./viteplus-stitch-3.0.1.zip --profile=react
+  | bash -s -- --zip=./viteplus-stitch-3.0.2.zip --profile=react
 
 # Option C: Install latest from main (or test a branch with --branch=<ref>)
 curl -fsSL https://raw.githubusercontent.com/victor-aunon/speckit-viteplus-stitch-bundle/main/scripts/install.sh \
@@ -74,7 +74,7 @@ curl -fsSL https://raw.githubusercontent.com/victor-aunon/speckit-viteplus-stitc
 |---|---|
 | `--target-dir=<path>` | Target project root (default: current directory `.`). |
 | `--profile=<profile>` | `react` \| `vanilla` \| `api` \| `fullstack`. Pin explicitly on empty/greenfield directories; auto-detected otherwise. |
-| `--release=<tag>` | Install from a specific GitHub Release tag (e.g. `v3.0.1`). |
+| `--release=<tag>` | Install from a specific GitHub Release tag (e.g. `v3.0.2`). |
 | `--branch=<branch>` | Install from a specific GitHub branch when piped via `curl ... \| bash -s --` (default: `main`; also reads `SPECIFY_BUNDLE_BRANCH`). |
 | `--zip=<path>` | Install from a local `viteplus-stitch-<version>.zip` release archive. |
 | `--allow-toolchain-downgrade` | Move `vite` back to the bundle pin even if the project already runs a newer `@voidzero-dev/vite-plus-core`. |
