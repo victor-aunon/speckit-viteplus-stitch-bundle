@@ -221,4 +221,54 @@ describe('check-blast-radius.sh', () => {
       removeDir(gitDir);
     }
   });
+
+  it('enforces hybrid --scope boundaries on root app/ routes while allowing shared app/layout.tsx', () => {
+    const gitDir = fs.mkdtempSync(path.join(os.tmpdir(), 'blast-root-app-scope-'));
+    try {
+      execFileSync('git', ['init'], { cwd: gitDir });
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: gitDir });
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: gitDir });
+
+      fs.mkdirSync(path.join(gitDir, 'src/features/pricing'), { recursive: true });
+      fs.mkdirSync(path.join(gitDir, 'app/pricing'), { recursive: true });
+      fs.mkdirSync(path.join(gitDir, 'app/about'), { recursive: true });
+
+      fs.writeFileSync(path.join(gitDir, 'app/layout.tsx'), 'export default function Layout() { return null; }\n');
+      fs.writeFileSync(path.join(gitDir, 'app/pricing/page.tsx'), 'export default function Pricing() { return null; }\n');
+      fs.writeFileSync(path.join(gitDir, 'app/about/page.tsx'), 'export default function About() { return null; }\n');
+
+      execFileSync('git', ['add', '.'], { cwd: gitDir });
+      execFileSync('git', ['commit', '-m', 'init'], { cwd: gitDir });
+
+      // Modifying in-scope app/pricing/page.tsx + shared app/layout.tsx must PASS
+      fs.writeFileSync(path.join(gitDir, 'app/pricing/page.tsx'), 'export default function Pricing() { return <main />; }\n');
+      fs.writeFileSync(path.join(gitDir, 'app/layout.tsx'), 'export default function Layout() { return <html />; }\n');
+
+      const passOut = runBash(
+        scriptPath,
+        ['--check-scope', '--scope=src/features/pricing,app/pricing', `--state-dir=${tempStateDir}`],
+        { cwd: gitDir },
+      );
+      expect(passOut).toContain('within legitimate boundaries');
+
+      // Modifying out-of-scope app/about/page.tsx must FAIL with BLAST RADIUS VIOLATION
+      fs.writeFileSync(path.join(gitDir, 'app/about/page.tsx'), 'export default function About() { return <section />; }\n');
+
+      try {
+        runBash(
+          scriptPath,
+          ['--check-scope', '--scope=src/features/pricing,app/pricing', `--state-dir=${tempStateDir}`],
+          { cwd: gitDir, stdio: 'pipe' },
+        );
+        expect.fail('out-of-scope root app/ route edit must fail blast-radius check');
+      } catch (error: any) {
+        expect(error.status).toBe(1);
+        const combined = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+        expect(combined).toContain('BLAST RADIUS VIOLATION');
+        expect(combined).toContain('app/about/page.tsx');
+      }
+    } finally {
+      removeDir(gitDir);
+    }
+  });
 });

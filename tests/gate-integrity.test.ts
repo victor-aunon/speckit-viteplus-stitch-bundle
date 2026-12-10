@@ -486,4 +486,47 @@ exit 0
       }
     });
   });
+
+  describe('anti-tampering in root app/ routes', () => {
+    it('flags @ts-ignore and oxlint-disable added under root app/pricing/page.tsx', () => {
+      scaffoldProject();
+      const binDir = writeFakeVp(2);
+
+      execFileSync('git', ['init'], { cwd: tempDir });
+      execFileSync('git', ['config', 'user.email', 'test@example.com'], { cwd: tempDir });
+      execFileSync('git', ['config', 'user.name', 'Test'], { cwd: tempDir });
+      fs.mkdirSync(path.join(tempDir, 'app/pricing'), { recursive: true });
+      fs.writeFileSync(
+        path.join(tempDir, 'app/pricing/page.tsx'),
+        'export default function PricingPage() { return <main>Pricing</main>; }\n',
+        'utf8'
+      );
+      execFileSync('git', ['add', '.'], { cwd: tempDir });
+      execFileSync('git', ['commit', '-m', 'init'], { cwd: tempDir });
+
+      // Add a prohibited suppression comment under root app/
+      fs.writeFileSync(
+        path.join(tempDir, 'app/pricing/page.tsx'),
+        '// @ts-ignore\n// oxlint-disable-next-line\nexport default function PricingPage() { return <main>Pricing</main>; }\n',
+        'utf8'
+      );
+
+      try {
+        runBash(
+          qualityGate,
+          [`--evidence-dir=${path.join(tempDir, 'evidence')}`, '--skip-build', '--skip-tests'],
+          {
+            cwd: tempDir,
+            stdio: 'pipe',
+            env: { ...process.env, PATH: `${binDir}:${process.env.PATH}` },
+          }
+        );
+        expect.fail('suppression comments under root app/ must trigger ANTI-TAMPERING VIOLATION');
+      } catch (error: any) {
+        expect(error.status).toBe(1);
+        const combined = `${error.stdout ?? ''}${error.stderr ?? ''}`;
+        expect(combined).toContain('ANTI-TAMPERING VIOLATION');
+      }
+    });
+  });
 });

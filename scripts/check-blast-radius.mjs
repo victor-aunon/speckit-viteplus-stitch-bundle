@@ -257,8 +257,10 @@ export function runBlastRadius(
       }
 
       if (opts.scopeDir) {
+        const isAppSource =
+          file.startsWith('src/') || file.startsWith('app/') || file.startsWith('pages/');
         if (
-          file.startsWith('src/') &&
+          isAppSource &&
           !isInScopePath(file, opts.scopeDir) &&
           !isSharedScopePath(file)
         ) {

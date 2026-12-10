@@ -223,6 +223,14 @@ const BROAD_SRC_EXCLUSION_PATTERNS = new Set([
   '/src/',
   '/src/*',
   '/src/**',
+  'app',
+  'app/',
+  'app/*',
+  'app/**',
+  '/app',
+  '/app/',
+  '/app/*',
+  '/app/**',
   '*',
   '**',
   '**/*',
@@ -241,17 +249,26 @@ function gitDiffLines(repoDir, paths, prefixRegex, env) {
 function inspectAntiTampering(projectRoot, cwd, env, log) {
   let violations = 0;
 
-  // A. New compiler/linter suppressions in git delta or untracked files under src/
+  // A. New compiler/linter suppressions in git delta or untracked files under src/, app/, pages/
   const suppressionRegex = /(@ts-ignore|@ts-nocheck|eslint-disable|oxlint-disable)/;
-  const newSuppressions = gitDiffLines(projectRoot, ['src/*'], /^\+[^+]/, env).filter((line) =>
-    suppressionRegex.test(line)
+  const auditedRoots = ['src', 'app', 'pages'].filter((dir) =>
+    fs.existsSync(path.join(projectRoot, dir))
   );
+  const newSuppressions =
+    auditedRoots.length > 0
+      ? gitDiffLines(projectRoot, auditedRoots, /^\+[^+]/, env).filter((line) =>
+          suppressionRegex.test(line)
+        )
+      : [];
 
-  const untrackedRes = spawnSync(
-    'git',
-    ['-C', projectRoot, 'ls-files', '--others', '--exclude-standard', 'src/*'],
-    { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] }
-  );
+  const untrackedRes =
+    auditedRoots.length > 0
+      ? spawnSync(
+          'git',
+          ['-C', projectRoot, 'ls-files', '--others', '--exclude-standard', ...auditedRoots],
+          { encoding: 'utf8', env, stdio: ['ignore', 'pipe', 'ignore'] }
+        )
+      : { status: 0, stdout: '' };
   if (untrackedRes.status === 0 && untrackedRes.stdout) {
     for (const rel of untrackedRes.stdout.split(/\r?\n/).filter(Boolean)) {
       const fullPath = path.join(projectRoot, rel);
